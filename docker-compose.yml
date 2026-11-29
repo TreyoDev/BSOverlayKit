@@ -58,6 +58,11 @@ services:
     restart: unless-stopped
     environment:
       TA_LIVE_HOSTS: ${TA_LIVE_HOSTS:-server.tournamentassistant.net}
+      # this host has no IPv6 route out: without this Node tried BeatLeader over IPv6 first and the /bl-api proxy
+      # gave up (502), so replay boxes stayed black
+      NODE_OPTIONS: --dns-result-order=ipv4first
+    # the host's resolver (Tailscale's 100.100.100.100) took ~4 s per lookup from containers
+    dns: [1.1.1.1, 8.8.8.8]
     ports:
       - '${VIEWER_BIND:-127.0.0.1:4000}:4000'
     mem_limit: 1g

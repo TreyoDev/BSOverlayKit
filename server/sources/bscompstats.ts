@@ -233,9 +233,11 @@ export class BscsSource implements DataSource {
       this.#teams = (t.teams ?? []).map((team: Team) => this.#teamInfo(team));
       this.#matches = (t.matches ?? []).map((m: any) => ({ id: m.id, label: `${m.name || `${m.teamA?.name} vs ${m.teamB?.name}`}`, state: m.state }));
       // nothing picked in the panel: follow the newest match that isn't finished
+      // (and one that was deleted while it was followed is let go: its stream can stay open, showing it forever)
       if (this.#auto) {
         const newest = [...this.#matches].reverse().find((m) => m.state !== "COMPLETE");
-        if (newest && newest.id !== this.#matchId) this.#follow(newest.id);
+        const next = newest?.id ?? (this.#matches.some((m) => m.id === this.#matchId) ? this.#matchId : "");
+        if (next !== this.#matchId) this.#follow(next);
       }
       const followed = (t.matches ?? []).find((m: any) => m.id === this.#matchId);
       const bracketId = followed?.bracketNode?.bracketId ?? t.brackets?.[0]?.id;
@@ -298,11 +300,14 @@ export class BscsSource implements DataSource {
           const r = await fetch(`${this.#url}/api/v1/matches/${encodeURIComponent(id)}/events`, {
             headers: { authorization: `Bearer ${this.#key}`, accept: "text/event-stream" }, signal: abort.signal,
           });
-          if (r.status === 404 && !this.#auto) {
-            // the match is gone (deleted, or a fresh test database): go back to following the newest one
+          if (r.status === 404) {
+            // the match is gone (deleted, or a fresh test database): nothing of it stays on screen, and the newest
+            // one is followed
             this.#status = "followed match no longer exists, following the newest";
             this.#auto = true;
             this.#matchId = "";
+            this.#match = this.#prev = null;
+            this.#push();
             this.onFollow("", this.#tournament);
             this.#refreshLists();
             return;

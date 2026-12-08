@@ -1,5 +1,5 @@
 // The playlist's rules for whose replay plays, and which have had their turn.   deno test server/playlist.test.ts
-import { PlaylistControl, emptyPlaylist } from "./playlist.ts";
+import { PlaylistControl, emptyPlaylist, withSides } from "./playlist.ts";
 import type { PlaylistItem } from "./model.ts";
 
 // no lookups: every replay is 100 s long, known from the start
@@ -108,4 +108,20 @@ Deno.test("forgetting what has played, and a removed replay, leave no stale mark
   pc.next(); playFor(pc, 100); const gone = cur(pc); pc.next();
   pc.setTeams(TEAMS.filter((t) => t.name !== gone.team), null, false); pc.remove(gone.id);
   assert(!pc.p.played!.some((id) => !pc.p.items.some((x) => x.id === id)), "a mark for a replay that is gone");
+});
+
+Deno.test("a custom match's sides add no copies of replays the players' own teams already list", () => {
+  // sides named for this match only, made of Alpha's Ann and Bravo's Bea, one with a replay no team lists
+  const { teams, follow } = withSides(TEAMS, [{ name: "Alpha (2)", replays: ["a1-x", "a1-y"] }, { name: "Mixed", replays: ["b1-x", "guest-x"] }]);
+  const pc = new PlaylistControl(emptyPlaylist(), () => {});
+  pc.setTeams(teams, null, false);
+  const refs = pc.p.items.map((x) => x.ref);
+  assert(refs.length === new Set(refs).size, `copies: ${refs}`);
+  assert(pc.p.items.find((x) => x.ref === "guest-x")?.team === "Mixed", "a replay only the side has is kept, under the side");
+  assert(follow.join() === "Alpha (2),Alpha,Mixed,Bravo", `follow ${follow}`);
+  // Getting Ready for that match: the lineup's own replays, found under their teams
+  pc.setTeams(teams, { teams: follow.map((n) => n.toLowerCase()), players: ["ann", "bea"] }, false);
+  assert(pc.p.scope?.kind === "lineup" && pc.p.scope.names.sort().join() === "Ann,Bea", `scope ${JSON.stringify(pc.p.scope)}`);
+  // a side that is one of the teams changes nothing
+  assert(withSides(TEAMS, [{ name: "alpha", replays: ["a1-x"] }]).teams.length === TEAMS.length, "a tournament team added twice");
 });

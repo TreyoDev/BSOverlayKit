@@ -257,7 +257,14 @@ document.addEventListener("click", (e) => {
   if (t.id === "camZReset") send("viewer", { z: -0.55 });
   if (t.id === "holdUp" || t.id === "holdDown") send("viewer", { pitchHold: t.id === "holdUp" ? "up" : "down", holdMs: 5000 });
   if (t.id === "plAddBtn") { send("playlist", { op: "add", refs: $("#plAdd").value.split("\n") }); $("#plAdd").value = ""; }
-  if (t.id === "plClear") ask("Remove every replay from the playlist?", "Remove them all").then((yes) => yes && send("playlist", { op: "clear" }));
+  if (t.id === "plClear") {
+    // only the replays added here: the players' come from the site, and are taken off there (Teams page, "On stream")
+    const own = S.playlist.items.filter((x) => !x.team), n = own.length;
+    const who = [...new Set(own.map((x) => x.info?.player).filter(Boolean))].join(", ");
+    if (!n) tell("Your own list is empty: every replay here is a tournament player's. Those are set on the site (Teams page, \"On stream\").");
+    else ask(`Remove the ${n === 1 ? "replay" : `${n} replays`} you added${who ? ` (${who})` : ""}? The tournament players' replays stay: they come from the site.`,
+      n === 1 ? "Remove it" : "Remove them").then((yes) => yes && send("playlist", { op: "clear" }));
+  }
   if (t.id === "plReset") send("playlist", { op: "resetPlayed" });
   if (t.id === "signOut") fetch("/api/signout", { method: "POST" }).then(() => location.reload());
   const op = t.dataset.pl;

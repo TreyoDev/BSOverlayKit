@@ -7,7 +7,7 @@ import { parse as parseYaml } from "jsr:@std/yaml@1";
 import { TUG_FULL, accuracyForRaw, fmtTime, rawCurve, type DataSource, type EventMsg, type LiveState, type OverlayData, type ShowState, type StagedShow } from "./model.ts";
 import { SimSource, type SimOptions } from "./sources/sim.ts";
 import { BscsSource, type BscsOptions } from "./sources/bscompstats.ts";
-import { emptyPlaylist, PlaylistControl, position } from "./playlist.ts";
+import { emptyPlaylist, PlaylistControl, position, withSides } from "./playlist.ts";
 
 const ROOT = new URL("../", import.meta.url);
 const at = (p: string) => new URL(p, ROOT);
@@ -462,14 +462,11 @@ setInterval(() => playlist.tick(replayScenes.has(show.scene) && overlays.size > 
 function syncTeamReplays() {
   const d = liveData;
   if (!d) return;
-  const teams = new Map<string, { name: string; replays: string[]; out?: boolean; players?: { name: string; replays: string[] }[] }>();
-  for (const t of d.teams ?? []) teams.set(t.name.toLowerCase(), { name: t.name, replays: t.replays ?? [], out: t.out, players: t.players });
-  // a side put together for this match only is not in the tournament's list
-  for (const s of [d.a, d.b]) if (s?.name && s.replays?.length && !teams.has(s.name.toLowerCase())) teams.set(s.name.toLowerCase(), { name: s.name, replays: s.replays });
+  const { teams, follow } = withSides(d.teams ?? [], [d.a, d.b]);
   const inMatch = d.match.phase !== "idle" && d.match.phase !== "done";
   const focus = inMatch && config.scenes[show.scene]?.replays === "players"
-    ? { teams: [d.a.name, d.b.name], players: [...d.a.players, ...d.b.players].map((p) => p.name) } : null;
-  playlist.setTeams([...teams.values()], focus, replayScenes.has(show.scene) && overlays.size > 0);
+    ? { teams: follow, players: [...d.a.players, ...d.b.players].map((p) => p.name) } : null;
+  playlist.setTeams(teams, focus, replayScenes.has(show.scene) && overlays.size > 0);
 }
 setInterval(syncTeamReplays, 1000);
 

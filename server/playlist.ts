@@ -26,6 +26,30 @@ export function position(p: Playlist, now = Date.now()): number | null {
   return (now - c.startAt) / 1000;
 }
 
+type TeamReplays = { name: string; replays: string[]; out?: boolean; players?: { name: string; replays: string[] }[] };
+/**
+ * The tournament's teams plus the match's two sides. A side that is not one of the teams (a custom match: its own
+ * name, players lent by the teams) brings replays the players' own teams already list: only those no team has are
+ * added for it, else each would be in the list once per side it is on. `follow`: whose replays Getting Ready plays
+ * for each side, its own name and the teams its replays come from.
+ */
+export function withSides(teams: TeamReplays[], sides: ({ name: string; replays?: string[] } | null | undefined)[]) {
+  const all = new Map(teams.map((t) => [t.name.toLowerCase(), t]));
+  const owner = new Map<string, string>();
+  for (const t of teams) for (const ref of [...t.replays, ...(t.players ?? []).flatMap((p) => p.replays)]) owner.set(ref, t.name);
+  const follow: string[] = [];
+  for (const s of sides) {
+    if (!s?.name) continue;
+    follow.push(s.name);
+    if (all.has(s.name.toLowerCase())) continue;
+    const refs = s.replays ?? [];
+    for (const ref of refs) if (owner.has(ref)) follow.push(owner.get(ref)!);
+    const own = refs.filter((ref) => !owner.has(ref));
+    if (own.length) all.set(s.name.toLowerCase(), { name: s.name, replays: own });
+  }
+  return { teams: [...all.values()], follow: [...new Set(follow)] };
+}
+
 export class PlaylistControl {
   private infoLoading = new Set<string>();
   constructor(
@@ -88,7 +112,7 @@ export class PlaylistControl {
    * Replays that are new join the list, ones that are gone leave it. The replay that is playing is left to finish,
    * except across the line between a break and Getting Ready: there what should play now starts at once.
    */
-  setTeams(teams: { name: string; replays: string[]; out?: boolean; players?: { name: string; replays: string[] }[] }[],
+  setTeams(teams: TeamReplays[],
     focus: { teams: string[]; players: string[] } | null, onAir: boolean) {
     const want = new Map<string, { team: string; player?: string; ref: string }>();
     for (const t of teams) {

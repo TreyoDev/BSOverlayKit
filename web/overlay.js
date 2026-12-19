@@ -2,6 +2,7 @@
 import { Scene } from "/engine/scene.js";
 import { makeBoard } from "/engine/board.js";
 import { makeVoices } from "/engine/voices.js";
+import { viewerSettings } from "/engine/viewer-settings.js";
 
 const params = new URLSearchParams(location.search);
 const key = params.get("key");
@@ -594,11 +595,8 @@ setInterval(() => {
       if (f.camSent !== camKey || performance.now() - (f.camAt ?? 0) > 3000) {
         f.camSent = camKey;
         f.camAt = performance.now();
-        tell(f, { type: "msu:settings", settings: { ...colours, replayCameraFov: fov, replayCameraDepthOffset: camZ, replayCameraLockPitch: !!cam.lockPitch, replayCameraPitchUp: Number(cam.pitchUp) || 0, replayCameraPitchDown: Number(cam.pitchDown) || 0,
-          replayCameraPitchHold: cam.lockPitch ? hold : 0, renderScale: scale,
-          graphicsQuality: quality, screenDisplacementEffects: !!distortion,
-          // our own hit-score look (overlay.yaml `hsv:`) instead of whatever each replay was recorded with
-          ...(hsvProfile.text ? { overrideHsvProfile: true, preferReplayHsvProfile: false, hsvProfile: hsvProfile.text } : {}) } });
+        // trails off, the hit-score look from overlay.yaml `hsv:`: engine/viewer-settings.js
+        tell(f, { type: "msu:settings", settings: viewerSettings({ cam, colours, fov, camZ, hold, scale, quality, distortion, hsv: hsvProfile.text }) });
         tell(f, { type: "msu:frameRate", fps });
       }
     }

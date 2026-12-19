@@ -21,10 +21,10 @@ on:
     - { target: misses-a, play: pulse }
   increase:b.misses:
     - { target: misses-b, play: pulse }
-  becomes:diff>0:                 # team A takes the lead (by accuracy)
+  becomes:bar.lead>0:             # team A takes the lead (by what the score bar counts: accuracy, or match points)
     - { target: lead-a, play: popIn }
     - { target: acc-a-team, play: pulse }
-  becomes:diff<0:
+  becomes:bar.lead<0:
     - { target: lead-b, play: popIn }
     - { target: acc-b-team, play: pulse }
   mapStart:

@@ -134,6 +134,27 @@
       <div class="btns"><button class="take" id="take2">Go live ▶</button><button id="discard2">Discard</button></div>
       <div class="hint">What goes on air when you press Go live: the staged scene with the staged texts, on the live match data. Its video boxes are dark.</div></div>
     <div id="errors"></div>
+    <div class="card" id="testCard"><h2>Test mode <span class="spacer"></span><span id="testState" class="muted"></span></h2>
+      <div class="btns" id="testModes">
+        <button data-test="" title="Back to the match the overlay follows">Off</button>
+        <button data-test="rehearsal" title="A made-up match with fake players, fed through the overlay exactly as a real TournamentAssistant match is">Scripted match</button>
+        <button data-test="sim" id="testSim" title="The designers' simulator: a best of five with live scores">Simulator</button>
+      </div>
+      <div id="testRun" style="display:none">
+        <div class="btns">
+          <button data-rh="next" title="One step: a ban or pick, then for each map lineups, loading, ready, the song, its scores, closing it">Next step ▶</button>
+          <button data-rh="auto" id="rhAuto">Auto-play</button><button data-rh="reset">Start over</button>
+          <label style="margin:0;display:flex;gap:6px;align-items:center" title="How long a song lasts in the test, in seconds">Song <input id="rhSpeed" type="number" min="3" max="600" style="width:70px"> s</label>
+        </div>
+        <div class="btns">
+          <button data-rh="complete" title="Finish the match now, as Complete on the site does: unplayed picks must not become results">Complete now</button>
+          <button data-rh="reopen" title="Reopen the completed match: the unplayed maps are open again">Reopen</button>
+          <button data-rh="replay" title="Once a map's scores are in and before it is closed: play it again. One player of each side does better, the other worse; each player's best run counts">Replay the map</button>
+          <button data-rh="solo" id="rhSolo" title="From the next map on, the second side fields one player against two">2 v 1</button>
+        </div>
+        <div class="hint" id="rhStatus"></div>
+      </div>
+      <div class="hint">Shows a made-up match on this overlay, <b>on stream too</b>, in place of the one it follows. Nothing is sent to the site, TournamentAssistant or the players, and no setting changes: Off (or restarting the overlay) puts everything back. In the scripted match the fake players' boxes play replays from the playlist while their song runs.</div></div>
     <div class="card"><h2>OBS</h2>
       <p>Browser Source, 1920 × 1080, tick <b>Control audio via OBS</b>, URL (with OBS's own key in it: keep this one to yourself):</p>
       <div class="row"><input id="obsUrl" readonly><button class="shrink" id="copy">Copy</button></div></div>

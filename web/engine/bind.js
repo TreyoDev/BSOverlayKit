@@ -1,6 +1,7 @@
 // Reads layer names (Inkscape label or SVG id) and turns them into live bindings.
 // The vocabulary is documented in docs/DESIGNING.md — keep the two in sync.
 import { makeFx } from "/engine/fx.js";
+import { fmtGap, fmtLead, fmtPoints, tugPoints, tugValue } from "/engine/scorebar.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
 const INK = "http://www.inkscape.org/namespaces/inkscape";
@@ -64,12 +65,14 @@ export const FILTERS = {
   flag: (v) => (v && v.length === 2 ? String.fromCodePoint(...[...v.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0))) : ""),
   or: (v, d = "") => (v === undefined || v === null || v === "" ? d.replace(/^["']|["']$/g, "") : v),
   // a difference of two accuracies as percentage points, without its sign: 0.0042 -> "0.42%"
-  gap: (v) => (typeof v === "number" ? (Math.abs(v) * 100).toFixed(2) + "%" : ""),
+  gap: fmtGap,
+  pts: fmtPoints,
+  lead: fmtLead,
   first: (v) => String(v ?? "").trim().charAt(0).toUpperCase(),
   plus: (v, n = "1") => (typeof v === "number" ? v + Number(n) : v),
   ordinal: (v) => (typeof v === "number" ? v + (["th", "st", "nd", "rd"][(v % 100 - 20) % 10] || ["th", "st", "nd", "rd"][v % 100] || "th") : v),
 };
-const NUMERIC = new Set(["acc", "pct", "int", "num"]);
+const NUMERIC = new Set(["acc", "pct", "int", "num", "pts"]);
 
 /** "a.acc | acc" -> { value (raw), text (formatted), numeric filter name } */
 export function evalText(ctx, expr) {
@@ -265,13 +268,18 @@ function textBinding(el, expr, fit, env) {
       const ms = env.tween ?? 250;
       if (r.numericFilter && typeof r.raw === "number" && ms > 0 && typeof shown === "number" && Math.abs(r.raw - shown) > 1e-9) {
         // count toward the new value
-        const from = tween?.current ?? shown, to = r.raw, start = performance.now(), f = r.numericFilter;
-        tween = { current: from };
+        // (a count that never got a frame before the next value came starts from where it was going: on a page that
+        // draws slower than the numbers arrive the figure would otherwise never move)
+        const from = tween ? (tween.drawn ? tween.current : tween.to) : shown, to = r.raw, start = performance.now(), f = r.numericFilter;
+        if (tween && !tween.drawn) set(FILTERS[f.name](from, f.arg));
+        tween = { current: from, to, drawn: false };
         const me = tween;
         const step = (now) => {
           if (tween !== me) return;
-          const k = Math.min(1, (now - start) / ms), e = 1 - Math.pow(1 - k, 3);
+          // (a frame's time can be a little before `start`: unclamped, the count ran backwards past `from`, 97 % as -57 %)
+          const k = Math.max(0, Math.min(1, (now - start) / ms)), e = 1 - Math.pow(1 - k, 3);
           me.current = from + (to - from) * e;
+          me.drawn = true;
           set(FILTERS[f.name](me.current, f.arg));
           if (k < 1) requestAnimationFrame(step);
         };
@@ -449,9 +457,10 @@ function tugbarBinding(group, path) {
     }
     frame = kl < 1 || kz < 1 ? requestAnimationFrame(draw) : 0;
   }
+  let unitKey = "";                                    // what the scale labels count in (accuracy, or points out of `full`)
   return {
     update(ctx) {
-      const raw = Number(resolve(ctx, path));
+      const { raw, full, points } = tugValue(resolve(ctx, path));
       const d = Number.isFinite(raw) ? Math.max(-1, Math.min(1, raw)) : 0, size = Math.abs(d), now = performance.now();
       let next = scale;
       if (size > 0.85 * scale) {                     // near the end: out to the first scale it sits well inside
@@ -462,10 +471,12 @@ function tugbarBinding(group, path) {
         if (snug < scale) { calmSince ||= now; if (now - calmSince >= TUG_CALM_MS) { next = snug; calmSince = 0; } }
         else calmSince = 0;
       }
-      if (next !== scale || first) {
-        zoomFrom = first ? next : shownScale; zoomTo = next; zoomT0 = now; zoomMs = first ? 0 : TUG_ZOOM_MS;
+      const unit = points ? `pts/${full}` : "acc";
+      if (next !== scale || first || unit !== unitKey) {
+        if (next !== scale || first) { zoomFrom = first ? next : shownScale; zoomTo = next; zoomT0 = now; zoomMs = first ? 0 : TUG_ZOOM_MS; }
+        unitKey = unit;
         for (const el of scales) {
-          (el.querySelector("tspan") ?? el).textContent = `${Math.round(next * 100)}%`;
+          (el.querySelector("tspan") ?? el).textContent = points ? tugPoints(next * full) : `${Math.round(next * 100)}%`;
           const fit = Number(parseTokens(layerName(el)).fit);
           if (fit) fitText(el, fit, (el.__bsoSize ??= parseFloat(getComputedStyle(el).fontSize)));
         }

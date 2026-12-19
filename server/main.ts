@@ -4,9 +4,10 @@
 //      OVERLAY (the settings file, default overlay.yaml; e.g. OVERLAY=overlay.starter.yaml for the starter scenes),
 //      KIT_DATA (runtime state folder, default data; must be allowed for writing, see run.sh)
 import { parse as parseYaml } from "jsr:@std/yaml@1";
-import { TUG_FULL, accuracyForRaw, fmtTime, rawCurve, type DataSource, type EventMsg, type LiveState, type OverlayData, type ShowState, type StagedShow } from "./model.ts";
+import { TUG_FULL, fmtTime, nextUp, scoreBar, sideFigures, type DataSource, type EventMsg, type LiveState, type OverlayData, type ShowState, type StagedShow } from "./model.ts";
 import { SimSource, type SimOptions } from "./sources/sim.ts";
 import { BscsSource, type BscsOptions } from "./sources/bscompstats.ts";
+import { RehearsalSource } from "./sources/rehearsal.ts";
 import { emptyPlaylist, PlaylistControl, position, withSides } from "./playlist.ts";
 
 const ROOT = new URL("../", import.meta.url);
@@ -189,25 +190,93 @@ delete show.replays;
 const configured = config.bscompstats.tournament ?? "";
 const follow = await readJson<{ match: string; tournament?: string; configured?: string }>("bscompstats.json", { match: config.bscompstats.match ?? "" });
 const keptTournament = follow.tournament && follow.configured === configured ? follow.tournament : configured;
-const source: DataSource & { panel?: () => unknown } = config.source === "bscompstats"
+type Source = DataSource & { panel?: () => unknown };
+// The source the overlay is set up with: the site (or the simulator, in a design setup). `source` is the one in use:
+// this one, or a test mode's while the panel has one on (see setTestMode).
+const ownSource: Source = config.source === "bscompstats"
   ? new BscsSource({ ...config.bscompstats, tournament: keptTournament, match: keptTournament === (follow.tournament ?? configured) ? follow.match : "" },
       Deno.env.get("BSCS_KEY") ?? (secrets as any).bscsKey ?? "",
       (match, tournament) => Deno.writeTextFile(dataAt("bscompstats.json"), JSON.stringify({ match, tournament, configured })))
   : new SimSource(at("data/pool.json"), config.sim);
 /** The site this overlay follows, when it follows one: also where people may sign in from. */
-const site = source instanceof BscsSource ? source : null;
-await source.start(
-  (d) => {
-    liveData = d;
-    const push = () => { data = d; dirty = true; };
-    show.streamDelayMs > 0 ? setTimeout(push, show.streamDelayMs) : push();
-  },
-  (e) => setTimeout(() => onEvent(e), show.streamDelayMs),
-  // Live numbers (scores, accuracy, combo, misses) are held back as far as the live replays are: a viewer shows its
-  // player `liveDelay` behind, so numbers put up as they arrive ran ahead of the picture (a miss counted on screen
-  // seconds before the player was seen to miss). Less the fifth of a second the numbers take to get here.
-  (l) => setTimeout(() => setLive(l), liveNumbersDelay()),
-);
+const site = ownSource instanceof BscsSource ? ownSource : null;
+let source: Source = ownSource;
+/** "" (the overlay's own source), "rehearsal" (a scripted match with fake players) or "sim" (the simulator). */
+let testMode: "" | "rehearsal" | "sim" = "";
+let testSince = 0;
+/** Every team's replays as the own source last listed them: breaks keep playing these while a test mode is on. */
+let ownTeams: NonNullable<OverlayData["teams"]> = [];
+/** Counts the starts: what a source said before a switch (test mode on or off) is dropped when its delay is up, also
+ *  when the same source has been started again meanwhile (a short test: on and off within the stream delay). */
+let sourceRun = 0;
+const startSource = (s: Source) => {
+  const run = ++sourceRun, mine = () => run === sourceRun && s === source;
+  const started = Date.now();
+  let latest: OverlayData | null = null;
+  return s.start(
+    (d) => {
+      if (!mine()) return;         // a source that was switched away from has nothing more to say
+      liveData = d;
+      latest = d;
+      const push = () => { if (mine()) { data = d; dirty = true; } };
+      // A source's "no match yet" in its first moments is not shown unless nothing better follows: a match source
+      // says it once before the match it follows has loaded, which put "TBD vs TBD" on air for a blink at every switch.
+      if (d.match.phase === "idle" && Date.now() - started < 3000) return void setTimeout(() => { if (latest === d) push(); }, 800);
+      // what a source says in its first seconds goes up at once: there is nothing of it on screen yet to stay in
+      // step with, and the page would be blank (no teams, no map) for the whole stream delay
+      show.streamDelayMs > 0 && Date.now() - started > 3000 ? setTimeout(push, show.streamDelayMs) : push();
+    },
+    (e) => { if (mine()) setTimeout(() => { if (mine()) onEvent(e); }, show.streamDelayMs); },
+    // Live numbers (scores, accuracy, combo, misses) are held back as far as the live replays are: a viewer shows its
+    // player `liveDelay` behind, so numbers put up as they arrive ran ahead of the picture (a miss counted on screen
+    // seconds before the player was seen to miss). Less the fifth of a second the numbers take to get here.
+    (l) => { if (mine()) setTimeout(() => { if (mine()) setLive(l); }, liveNumbersDelay()); },
+  );
+};
+/** The scene that was on when test mode came on: put back when it goes off. */
+let sceneBeforeTest = "";
+await startSource(source);
+
+/**
+ * Test mode, from the panel: the overlay shows a made-up match instead of the one it follows, with nothing to set up
+ * and nothing changed anywhere else (the site, TA and the players are not involved). "rehearsal": a scripted match
+ * with fake players, fed through the same code as a real one (sources/rehearsal.ts). "sim": the designers' simulator.
+ * It is never kept over a restart: an overlay that starts, starts on its own source.
+ */
+let switching: Promise<void> = Promise.resolve();
+function setTestMode(kind: string): Promise<void> {
+  const to = kind === "rehearsal" || kind === "sim" ? kind : "";
+  return switching = switching.then(async () => {
+    if (to === testMode || (to === "sim" && ownSource instanceof SimSource)) return;
+    if (!testMode) { ownTeams = liveData?.teams ?? []; heldOrder = deafenOrder(); sceneBeforeTest = show.scene; }
+    if (!to) heldOrder = null;
+    const old = source;
+    source = to === "rehearsal" ? new RehearsalSource(await simPool(), testVideos)
+      : to === "sim" ? new SimSource(at("data/pool.json"), config.sim) : ownSource;
+    testMode = to;
+    testSince = to ? Date.now() : 0;
+    await old.stop().catch(() => {});
+    for (const t of pendingSwitches) clearTimeout(t);
+    pendingSwitches = [];
+    setLive(null);
+    data = liveData = null;
+    dirty = true;
+    await startSource(source);
+    // The scene follows: the scripted match opens on its picks; off, the scene the real show was on comes back (the
+    // made-up match's scene says nothing about the real one: its Final would be left up over a match in play).
+    if (to === "rehearsal" && show.auto) setScene("picks");
+    if (!to && sceneBeforeTest) { setScene(sceneBeforeTest); sceneBeforeTest = ""; }
+    console.log(to ? `test mode on: ${to}` : "test mode off: back on the overlay's own source");
+  }).catch((e) => console.error("test mode:", e));
+}
+async function simPool() {
+  try { return JSON.parse(await Deno.readTextFile(at("data/pool.json"))).map((m: any) => ({ ...m, length: fmtTime(m.duration ?? 0) })); } catch { return []; }
+}
+/** Replays for the fake players' boxes while their song plays: ones from the playlist, a different one a box. */
+function testVideos(n: number): string[] {
+  const refs = [...new Set(show.playlist.items.map((x) => x.ref))].sort(() => Math.random() - 0.5);
+  return refs.slice(0, n).map((ref) => viewerUrl(ref, { masterVolume: 0 })).filter(Boolean);
+}
 
 /** How long live numbers wait: the replays' own delay while the match's videos are live TA replays, else nothing; plus the stream delay. */
 function liveNumbersDelay(): number {
@@ -381,6 +450,11 @@ function withTaFeeds(d: OverlayData | null): OverlayData | null {
     [hole, `${VIEWER}/?${new URLSearchParams({ taLive: `/ta-live/${relay}/u/${id}`, taDelay: String(config.liveDelay), hideUI: "true" })}`]));
   return { ...d, feeds: { ...feeds, ...(d.feeds ?? {}) } };
 }
+/** The score bar's numbers (model.ts `scoreBar`) and Getting Ready's next map (model.ts `nextUp`), for whichever
+ *  data is sent: live or the site's after a map. */
+function withBar(d: OverlayData | null): OverlayData | null {
+  return d && { ...d, bar: scoreBar(d), next: nextUp(d) };
+}
 function withLive(d: OverlayData | null): OverlayData | null {
   d = withTaFeeds(d);
   if (!d || !live?.phase || (live.matchId && live.matchId !== followedMatch())) return d;
@@ -390,26 +464,25 @@ function withLive(d: OverlayData | null): OverlayData | null {
     if (!lp.length) continue;
     out[s].players = lp.map((p, i) => ({ ...(out[s].players[i] ?? { name: "?", avatar: "", score: 0, acc: null, combo: 0, misses: 0, finished: false }), ...p }));
     const ps = out[s].players;
-    const accs = ps.map((p) => p.acc).filter((x): x is number => typeof x === "number");
-    // The side's figure, as the match is scored. On match points each player's accuracy goes through the curve
-    // first and the points are averaged (a 98 and an 80 are worth more than two 89s); `acc` is then the accuracy
-    // that earns those mean points, which is what BSCompStats shows and decides the map on.
-    const curve = out.match.scoring === "points" ? out.match.curve : null;
-    if (!accs.length) { out[s].acc = null; out[s].matchPoints = null; }
-    else if (curve) {
-      const raw = accs.reduce((t, x) => t + rawCurve(x, curve), 0) / accs.length;
-      out[s].acc = accuracyForRaw(raw, curve);
-      const perfect = out.match.perfectAcc;
-      out[s].matchPoints = perfect ? (curve.perfectPoints / rawCurve(perfect, curve)) * raw : null;
-    } else { out[s].acc = accs.reduce((t, x) => t + x, 0) / accs.length; out[s].matchPoints = null; }
+    // The side's figures, as the match is scored (model.ts `sideFigures`): on match points the players' own points
+    // added together, and the accuracy BSCompStats decides the map on.
+    // (a player who has not hit a note yet has no accuracy, not 0 %: counted as 0 it threw the bar to one end at
+    // the start of every song)
+    const fig = sideFigures(ps.map((p) => (p.acc === 0 && !p.score ? null : p.acc)), out.match);
+    ps.forEach((p, i) => (p.matchPoints = fig.each[i]));
+    out[s].acc = fig.acc;
+    out[s].matchPoints = fig.matchPoints;
     out[s].score = ps.reduce((t, p) => t + (p.score || 0), 0);
     out[s].misses = ps.reduce((t, p) => t + (p.misses || 0), 0);
     out[s].combo = Math.min(...ps.map((p) => p.combo || 0));
     out[s].finished = ps.every((p) => p.finished);
   }
-  out.a.leading = (out.a.acc ?? 0) > (out.b.acc ?? 0);
-  out.b.leading = (out.b.acc ?? 0) > (out.a.acc ?? 0);
-  out.diff = (out.a.acc ?? 0) - (out.b.acc ?? 0);
+  // Until both sides have a figure nobody leads: one side's first note against nothing threw the bar to its end stop
+  // for a moment at the start of every song.
+  const both = out.a.acc !== null && out.b.acc !== null;
+  out.a.leading = both && out.a.acc! > out.b.acc!;
+  out.b.leading = both && out.b.acc! > out.a.acc!;
+  out.diff = both ? out.a.acc! - out.b.acc! : 0;
   out.tug = 0.5 + Math.max(-1, Math.min(1, out.diff / TUG_FULL)) / 2;
   out.match.phase = live.phase;
   out.match.load = live.phase === "loading" ? live.load ?? "loading" : "";
@@ -462,16 +535,30 @@ setInterval(() => playlist.tick(replayScenes.has(show.scene) && overlays.size > 
 function syncTeamReplays() {
   const d = liveData;
   if (!d) return;
+  // Test mode: its fake teams have no replays, and must not take the real teams' out of the mix (nor their marks).
+  // Breaks keep playing the real ones, and Getting Ready takes a "lineup" from them, a different one each map.
+  if (testMode) {
+    const { teams } = withSides(ownTeams, []);
+    const withReplays = teams.filter((t) => !t.out && t.players?.length);
+    const pick = (i: number) => withReplays.length ? withReplays[(d.match.mapNumber + i) % withReplays.length] : null;
+    const lineup = [pick(0), pick(1)].filter((t, i, all) => t && all.indexOf(t) === i) as typeof teams;
+    const on = d.match.phase !== "idle" && d.match.phase !== "done" && config.scenes[show.scene]?.replays === "players" && lineup.length > 0;
+    playlist.setTeams(teams, on ? { teams: lineup.map((t) => t.name), players: lineup.flatMap((t) => (t.players ?? []).slice(0, 2).map((p) => p.name)) } : null,
+      replayScenes.has(show.scene) && overlays.size > 0);
+    return;
+  }
   const { teams, follow } = withSides(d.teams ?? [], [d.a, d.b]);
   const inMatch = d.match.phase !== "idle" && d.match.phase !== "done";
+  // the lineups of the map to play next (`next`), not the sides': those stay on the map before it while its result is up
+  const up = nextUp(d);
   const focus = inMatch && config.scenes[show.scene]?.replays === "players"
-    ? { teams: follow, players: [...d.a.players, ...d.b.players].map((p) => p.name) } : null;
+    ? { teams: follow, players: [...(up?.a.players ?? d.a.players), ...(up?.b.players ?? d.b.players)].map((p) => p.name) } : null;
   playlist.setTeams(teams, focus, replayScenes.has(show.scene) && overlays.size > 0);
 }
 setInterval(syncTeamReplays, 1000);
 
 const stateMsg = (staged = false) => ({
-  type: "state", data: withLive(data), show: { ...(staged ? stagedView() : show), playlist: undefined, staged: undefined }, colors: config.colors,
+  type: "state", data: withBar(withLive(data)), show: { ...(staged ? stagedView() : show), playlist: undefined, staged: undefined }, colors: config.colors,
   crossfade: fade && Date.now() < fade.until ? fade.ms : config.crossfade, designVersion,
   replay: replayMsg(), now: Date.now(),
   // the HitScoreVisualizer config for the replay viewers' flying hit scores: a file in design/ (overlay.yaml `hsv:`)
@@ -482,7 +569,8 @@ const panelMsg = async () => ({
   ...stateMsg(), staging: !!show.staging, staged: show.staged ? { ...stagedView(), playlist: undefined, staged: undefined } : null,
   stagedDiffers: stagedDiffers(), airMoved: !!show.staged && show.staged.airScene !== show.scene,
   playlist: { ...show.playlist, position: position(show.playlist), onAir: replayScenes.has(show.scene) }, live: liveData, scenes: Object.fromEntries(Object.entries(config.scenes).map(([k, v]) => [k, v.label ?? k])), soundScenes: [...soundScenes],
-  source: { name: source.name, status: source.status(), panel: source.panel?.() ?? null }, overlayUrl: "/overlay", overlayKeyUrl: `/overlay?key=${secrets.overlayKey}`,
+  source: { name: source.name, status: source.status(), panel: source.panel?.() ?? null },
+  test: { mode: testMode, since: testSince, sim: !(ownSource instanceof SimSource) }, overlayUrl: "/overlay", overlayKeyUrl: `/overlay?key=${secrets.overlayKey}`,
   errors: [configError, ...Object.values(await designList()).map((d) => d.error)].filter(Boolean),
   discord: { voice: { bot: botLines.size > 0, hearing: voiceTo.size },
     // the players' channel: the settings, what the bot says of it, and each player of the match with the Discord
@@ -628,6 +716,7 @@ const actions: Record<string, (a: any) => unknown> = {
   feeds: (a) => { show.feeds = a.feeds; },
   streamDelay: (a) => { show.streamDelayMs = Math.max(0, Number(a.ms) || 0); },
   source: (a) => source.control?.(a.control, a),
+  testMode: (a) => setTestMode(String(a.mode ?? "")),
 };
 // ------------------------------------------------------------------ whiteboard
 // Drawn in the panel, shown on stream on top of whatever scene is on, so it stays through scene changes. It is
@@ -685,8 +774,11 @@ function boardAction(a: any) {
 const botLines = new Set<WebSocket>();
 /** Which Discord account plays as this player: the panel's word where it gave one, else the data source's. */
 const discordOf = (p: { id: string; discordId: string | null }) => (p.id in show.discord!.players! ? show.discord!.players![p.id] : p.discordId ?? "");
-function deafenOrder() {
+/** Test mode knows nobody real: whoever was deaf when it came on stays so until it is off (a real song may be on). */
+let heldOrder: ReturnType<typeof deafenOrder> | null = null;
+function deafenOrder(): { type: "deafen"; run: string; ids: string[]; until: number; room: string; on: boolean; release: number } {
   const d = show.discord!, on = !!d.deafen && !!d.room;
+  if (testMode && heldOrder) return { ...heldOrder, room: d.room ?? "", on, release: d.release ?? 0 };
   const now = on ? source.playing?.() ?? null : null;
   const roster = now ? source.roster?.() ?? [] : [];
   const ids = now ? [...new Set(now.players.map((id) => discordOf(roster.find((p) => p.id === id) ?? { id, discordId: null })).filter(Boolean))] : [];
@@ -952,7 +1044,9 @@ Deno.serve({ port: PORT, hostname: HOST }, async (req, info) => {
     const no = await refuse(req, info);
     if (no) return no;
     return Response.json({ data: liveData, show: { ...show, staged: undefined }, staging: !!show.staging, staged: show.staged ?? null,
-      stagedDiffers: stagedDiffers(), source: source.status() });
+      stagedDiffers: stagedDiffers(), source: source.status(), sourcePanel: source.panel?.() ?? null, taRelay: TA_RELAY,
+      // what the overlay page is drawing with right now (live numbers, score bar and next map included), and test mode
+      view: withBar(withLive(liveData)), test: { mode: testMode, since: testSince } });
   }
   if (p === "/api/design") return Response.json({ version: designVersion, scenes: await designList(), fonts: await fontList() });
   // who is signed in here (the panel shows it), and what the login page can offer

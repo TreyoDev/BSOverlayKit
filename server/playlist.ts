@@ -11,6 +11,15 @@ const START_AFTER_READY_MS = 900;
 const READY_TIMEOUT_MS = 15_000;
 const FADE_S = 1.2;            // overlays fade the music out over this long before pausing (overlay.js FADE_MS)
 
+/**
+ * Who a replay is of, for taking turns: the tournament player it was set for, else the player BeatLeader names, else
+ * the replay itself (a link nobody could be told for, and a team's replay that names no player, are each their own).
+ */
+export function whose(x: PlaylistItem): string {
+  const name = (x.player ?? x.info?.player ?? "").trim().toLowerCase();
+  return name ? `player:${name}` : `replay:${x.ref}`;
+}
+
 const rand = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
 
 export function emptyPlaylist(): Playlist {
@@ -255,24 +264,80 @@ export class PlaylistControl {
     const items = this.pool().items;
     if (!items.length) return null;
     const i = items.findIndex((x) => x.id === this.p.current?.id);
+    if (mode === "shuffle" && items.length > 1 && this.passing()) return this.glimpse(items);
     if (mode === "shuffle" && items.length > 1) {
       // One that has not had its turn yet (and is not the one playing). When every one here has had its turn, they
       // all get another: their marks are wiped and the draw starts over. Replays outside this pool keep theirs.
       this.credit();     // the one playing first: it is part of "every one has had its turn"
       const played = new Set(this.p.played ?? []);
-      const others = items.filter((x) => x.id !== this.p.current?.id);
+      // The one on as a glimpse (Getting Ready's, when the break comes back) has had no turn: it is drawn like any
+      // other, from its start. Without this the last replay of a round would be skipped, and a player whose only
+      // unplayed replay happened to be the glimpse would wait behind the others.
+      const glimpsed = !!this.p.current?.passing;
+      const others = items.filter((x) => glimpsed || x.id !== this.p.current?.id);
       let fresh = others.filter((x) => !played.has(x.id));
       if (!fresh.length) {
         const here = new Set(items.map((x) => x.id));
         this.p.played = (this.p.played ?? []).filter((id) => !here.has(id));
         this.startedOver = true;       // the one playing was the last of the round: its mark is not put back
-        fresh = others;
+        fresh = items.filter((x) => x.id !== this.p.current?.id);
       }
-      return fresh[Math.floor(Math.random() * fresh.length)];
+      return this.fairDraw(fresh, items, glimpsed);
     }
     if (mode === "repeat") return items[Math.max(0, i)];
     return items[(i + 1) % items.length];
   }
+  /**
+   * Whose turn it is: every player in the pool gets one replay on before anyone gets a second, a second before anyone
+   * gets a third, and so on. A player's turns are their replays here that have had theirs this round (the played
+   * marks); of the players with an unplayed replay, those with the fewest turns are drawn from, at random: the player
+   * first, then one of their replays, so someone with eight replays is not eight times as likely as someone with one.
+   * The player whose replay is playing goes again only when nobody else can. A player whose replays have all had
+   * their turn sits out until the round starts over.
+   */
+  private fairDraw(fresh: PlaylistItem[], pool: PlaylistItem[], afterGlimpse = false): PlaylistItem {
+    const played = new Set(this.p.played ?? []);
+    const turns = new Map<string, number>();
+    for (const x of pool) if (played.has(x.id)) turns.set(whose(x), (turns.get(whose(x)) ?? 0) + 1);
+    const byOwner = new Map<string, PlaylistItem[]>();
+    for (const x of fresh) byOwner.set(whose(x), [...(byOwner.get(whose(x)) ?? []), x]);
+    const least = Math.min(...[...byOwner.keys()].map((o) => turns.get(o) ?? 0));
+    let owners = [...byOwner.keys()].filter((o) => (turns.get(o) ?? 0) === least);
+    // (a glimpse was no turn: its player is not held back for it)
+    const now = this.current && !afterGlimpse ? whose(this.current) : null;
+    if (owners.length > 1 && now !== null) owners = owners.filter((o) => o !== now);
+    const theirs = byOwner.get(owners[Math.floor(Math.random() * owners.length)])!;
+    return theirs[Math.floor(Math.random() * theirs.length)];
+  }
+
+  /**
+   * Getting Ready's next glimpse: the lineup players take turns (the fewest glimpses first, at random among them, not
+   * the one on now while anyone else can go), each going through their own replays before repeating one. Its marks
+   * are its own: a glimpse is no turn in the break, and running out of glimpses must not wipe who had theirs there.
+   */
+  private glimpse(items: PlaylistItem[]): PlaylistItem {
+    const byOwner = new Map<string, PlaylistItem[]>();
+    for (const x of items) byOwner.set(whose(x), [...(byOwner.get(whose(x)) ?? []), x]);
+    const now = this.current ? whose(this.current) : null;
+    let owners = [...byOwner.keys()];
+    if (owners.length > 1 && now !== null) owners = owners.filter((o) => o !== now);
+    const least = Math.min(...owners.map((o) => this.glimpseTurns.get(o) ?? 0));
+    owners = owners.filter((o) => (this.glimpseTurns.get(o) ?? 0) === least);
+    const owner = owners[Math.floor(Math.random() * owners.length)];
+    const theirs = byOwner.get(owner)!;
+    let fresh = theirs.filter((x) => !this.glimpsed.has(x.id) && x.id !== this.p.current?.id);
+    if (!fresh.length) {
+      for (const x of theirs) this.glimpsed.delete(x.id);
+      fresh = theirs.filter((x) => x.id !== this.p.current?.id);
+      if (!fresh.length) fresh = theirs;
+    }
+    const it = fresh[Math.floor(Math.random() * fresh.length)];
+    this.glimpsed.add(it.id);
+    this.glimpseTurns.set(owner, least + 1);
+    return it;
+  }
+  private glimpseTurns = new Map<string, number>();   // Getting Ready: glimpses per player
+  private glimpsed = new Set<string>();   // Getting Ready's glimpses this round (kept apart from the break's `played`)
   private waitingSince = 0;     // when the current one started waiting with a replay scene on stream
   private startedOver = false;  // pick() has just wiped the marks: every replay had had its turn
 

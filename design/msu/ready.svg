@@ -121,26 +121,29 @@
           <g inkscape:label="when:else"><text inkscape:label="status-text" x="1212" y="144" style="font-family:Shader;font-size:26px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>MAP LOADING FOR THE PLAYERS</tspan></text></g>
         </g>
       </g>
+      <g inkscape:label="when:done"><text inkscape:label="status-text" x="1212" y="144" style="font-family:Shader;font-size:26px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>THE MATCH IS OVER</tspan></text></g>
+      <g inkscape:label="when:picks"><text inkscape:label="status-text" x="1212" y="144" style="font-family:Shader;font-size:26px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>THE NEXT MAP IS BEING CHOSEN</tspan></text></g>
       <g inkscape:label="when:else"><text inkscape:label="status-text" x="1212" y="144" style="font-family:Shader;font-size:26px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>PLAYERS ARE GETTING READY</tspan></text></g>
     </g>
   </g>
 
   <g inkscape:groupmode="layer" inkscape:label="nextmap">
     <path inkscape:label="glass" d="M30,171 H566 V420 H30 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
-    <text x="46" y="208" style="font-family:Geom Graphic;font-size:16px;letter-spacing:5px;text-anchor:start;fill:url(#cream);opacity:0.9"><tspan>UP NEXT · MAP {match.mapNumber}</tspan></text>
-    <g inkscape:label="show:map">
+    <g inkscape:label="show:next.map"><text x="46" y="208" style="font-family:Geom Graphic;font-size:16px;letter-spacing:5px;text-anchor:start;fill:url(#cream);opacity:0.9"><tspan>UP NEXT · MAP {next.number}</tspan></text></g>
+    <g inkscape:label="hide:next.map"><text x="46" y="208" style="font-family:Geom Graphic;font-size:16px;letter-spacing:5px;text-anchor:start;fill:url(#cream);opacity:0.9"><tspan>UP NEXT</tspan></text></g>
+    <g inkscape:label="show:next.map">
       <rect x="42" y="232" width="168" height="168" rx="10" fill="#12020a"/>
-      <g clip-path="url(#mapCover)"><image inkscape:label="img:map.cover" x="42" y="232" width="168" height="168"/></g>
+      <g clip-path="url(#mapCover)"><image inkscape:label="img:next.map.cover" x="42" y="232" width="168" height="168"/></g>
       <rect x="42" y="232" width="168" height="168" rx="10" fill="none" stroke="url(#cream)" stroke-width="2"/>
-      <text inkscape:label="{map.name | upper} fit:322" x="228" y="262" style="font-family:Shader;font-size:26px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>SONG NAME</tspan></text>
-      <text inkscape:label="{map.artist} fit:322" x="229" y="292" style="font-family:Geom Graphic;font-size:18px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.9"><tspan>Artist</tspan></text>
-      <text inkscape:label="show:map.mapper fit:322" x="229" y="320" style="font-family:Geom Graphic;font-size:16px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.8"><tspan>mapped by {map.mapper}</tspan></text>
-        <text inkscape:label="fit:322" x="229" y="346" style="font-family:Geom Graphic;font-size:16px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.8"><tspan>{map.difficulty} · {map.length}</tspan></text>
-      <text inkscape:label="{map.category | upper} show:map.category fit:322" x="229" y="368" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.6;stroke-linejoin:miter;paint-order:stroke;font-size:15px;text-anchor:start"><tspan>SPEED TECH</tspan></text>
-      <text inkscape:label="show:map.pickedBy fit:322" x="229" y="390" style="font-family:Geom Graphic;font-size:14px;letter-spacing:3px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>PICKED BY {map.pickedByName | upper}</tspan></text>
-      <text inkscape:label="hide:map.pickedBy" x="229" y="390" style="font-family:Geom Graphic;font-size:14px;letter-spacing:3px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>TIEBREAKER</tspan></text>
+      <text inkscape:label="{next.map.name | upper} fit:322" x="228" y="262" style="font-family:Shader;font-size:26px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>SONG NAME</tspan></text>
+      <text inkscape:label="{next.map.artist} fit:322" x="229" y="292" style="font-family:Geom Graphic;font-size:18px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.9"><tspan>Artist</tspan></text>
+      <text inkscape:label="show:next.map.mapper fit:322" x="229" y="320" style="font-family:Geom Graphic;font-size:16px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.8"><tspan>mapped by {next.map.mapper}</tspan></text>
+        <text inkscape:label="fit:322" x="229" y="346" style="font-family:Geom Graphic;font-size:16px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.8"><tspan>{next.map.difficulty} · {next.map.length}</tspan></text>
+      <text inkscape:label="{next.map.category | upper} show:next.map.category fit:322" x="229" y="368" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.6;stroke-linejoin:miter;paint-order:stroke;font-size:15px;text-anchor:start"><tspan>SPEED TECH</tspan></text>
+      <text inkscape:label="show:next.map.pickedBy fit:322" x="229" y="390" style="font-family:Geom Graphic;font-size:14px;letter-spacing:3px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>PICKED BY {next.map.pickedByName | upper}</tspan></text>
+      <text inkscape:label="hide:next.map.pickedBy" x="229" y="390" style="font-family:Geom Graphic;font-size:14px;letter-spacing:3px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>TIEBREAKER</tspan></text>
     </g>
-    <g inkscape:label="hide:map"><text x="298" y="326" style="font-family:Shader;font-size:22px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke;opacity:0.85" filter="url(#textShadow)"><tspan>MAP TO BE PICKED</tspan></text></g>
+    <g inkscape:label="hide:next.map"><text x="298" y="326" style="font-family:Shader;font-size:22px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke;opacity:0.85" filter="url(#textShadow)"><tspan>MAP TO BE PICKED</tspan></text></g>
   </g>
 
   <!-- who plays it: one row per player (ready.rules.yaml: repeat: a.players: dy) -->
@@ -149,7 +152,7 @@
       <path inkscape:label="glass" d="M30,440 H566 V666 H30 Z" fill="url(#glassMaroon)" stroke="url(#glassEdge)" stroke-width="1.5"/>
       <text inkscape:label="{a.name | upper} fit:380" x="46" y="476" style="font-family:Shader;font-size:22px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM</tspan></text>
       <text x="550" y="474" style="font-family:Geom Graphic;font-size:14px;letter-spacing:4px;text-anchor:end;fill:url(#cream);opacity:0.8"><tspan>PLAYING</tspan></text>
-      <g inkscape:label="repeat:a.players">
+      <g inkscape:label="repeat:next.a.players">
         <g inkscape:label="player">
           <circle cx="72" cy="528" r="27" fill="#1a0309"/>
           <text inkscape:label="{item.name | first} hide:item.avatar" x="72" y="538" style="font-family:Shader;font-size:28px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.01;stroke-linejoin:miter;paint-order:stroke"><tspan>A</tspan></text>
@@ -163,7 +166,7 @@
       <path inkscape:label="glass" d="M30,682 H566 V908 H30 Z" fill="url(#glassCream)" stroke="url(#glassEdge)" stroke-width="1.5"/>
       <text inkscape:label="{b.name | upper} fit:380" x="46" y="718" style="font-family:Shader;font-size:22px;letter-spacing:1px;text-anchor:start;fill:#2a0510;stroke:#2a0510;stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke"><tspan>TEAM</tspan></text>
       <text x="550" y="716" style="font-family:Geom Graphic;font-size:14px;letter-spacing:4px;text-anchor:end;fill:#2a0510;opacity:0.8"><tspan>PLAYING</tspan></text>
-      <g inkscape:label="repeat:b.players">
+      <g inkscape:label="repeat:next.b.players">
         <g inkscape:label="player">
           <circle cx="72" cy="770" r="27" fill="#1a0309"/>
           <text inkscape:label="{item.name | first} hide:item.avatar" x="72" y="780" style="font-family:Shader;font-size:28px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.01;stroke-linejoin:miter;paint-order:stroke"><tspan>A</tspan></text>

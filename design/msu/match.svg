@@ -104,7 +104,7 @@
         <text inkscape:label="{a.combo} fit:130" x="326" y="930" style="font-family:Shader;font-size:30px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:1.08;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'" filter="url(#textShadow)"><tspan>412</tspan></text>
         <text x="488" y="882" style="font-family:Geom Graphic;font-size:14px;letter-spacing:4px;text-anchor:start;fill:url(#cream);opacity:0.8"><tspan>MISSES</tspan></text>
         <text inkscape:label="{a.misses} #misses-a" x="488" y="930" style="font-family:Shader;font-size:30px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:1.08;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'" filter="url(#textShadow)"><tspan>0</tspan></text>
-        <g inkscape:label="show:diff&gt;0 #lead-a" style="display:none">
+        <g inkscape:label="show:bar.lead&gt;0 #lead-a" style="display:none">
           <rect x="44" y="978" width="250" height="44" rx="6" fill="#f2ead8"/>
           <text x="169" y="1008" style="font-family:Shader;font-size:18px;letter-spacing:2px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke"><tspan>IN THE LEAD</tspan></text>
         </g>
@@ -124,7 +124,7 @@
         <text inkscape:label="{b.combo} fit:130" x="1594" y="930" style="font-family:Shader;font-size:30px;letter-spacing:1px;text-anchor:end;fill:#2a0510;stroke:#2a0510;stroke-width:1.08;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'"><tspan>412</tspan></text>
         <text x="1432" y="882" style="font-family:Geom Graphic;font-size:14px;letter-spacing:4px;text-anchor:end;fill:#2a0510;opacity:0.8"><tspan>MISSES</tspan></text>
         <text inkscape:label="{b.misses} #misses-b" x="1432" y="930" style="font-family:Shader;font-size:30px;letter-spacing:1px;text-anchor:end;fill:#2a0510;stroke:#2a0510;stroke-width:1.08;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'"><tspan>0</tspan></text>
-        <g inkscape:label="show:diff&lt;0 #lead-b" style="display:none">
+        <g inkscape:label="show:bar.lead&lt;0 #lead-b" style="display:none">
           <rect x="1626" y="978" width="250" height="44" rx="6" fill="#5e0c23"/>
           <text x="1751" y="1008" style="font-family:Shader;font-size:18px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke"><tspan>IN THE LEAD</tspan></text>
         </g>
@@ -132,8 +132,8 @@
     </g>
     <g inkscape:label="centre">
       <path inkscape:label="glass" d="M648,650 H1272 L1296,1068 H624 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
-      <text inkscape:label="show:diff&gt;0 hide:match.phase=finished|done fit:560" x="960" y="730" style="font-family:Shader;font-size:18px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{a.name | upper} LEADS BY {diff | gap}</tspan></text>
-      <text inkscape:label="show:diff&lt;0 hide:match.phase=finished|done fit:560" x="960" y="730" style="font-family:Shader;font-size:18px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{b.name | upper} LEADS BY {diff | gap}</tspan></text>
+      <text inkscape:label="show:bar.lead&gt;0 hide:match.phase=finished|done fit:560" x="960" y="730" style="font-family:Shader;font-size:18px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{a.name | upper} LEADS BY {bar | lead}</tspan></text>
+      <text inkscape:label="show:bar.lead&lt;0 hide:match.phase=finished|done fit:560" x="960" y="730" style="font-family:Shader;font-size:18px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{b.name | upper} LEADS BY {bar | lead}</tspan></text>
       <g inkscape:label="result show:match.phase=finished|done" style="display:none">
         <text inkscape:label="fit:560" x="960" y="732" style="font-family:Shader;font-size:22px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{last.winnerName | upper} TAKES MAP {last.index}</tspan></text>
       </g>
@@ -157,13 +157,15 @@
     </g>
     <!-- the same winning bar as the team layout, between the videos and the stats -->
     <g transform="translate(0,37)">
-    <g inkscape:label="winbar-solo tugbar:diff">
+    <g inkscape:label="winbar-solo tugbar:bar">
       <rect x="16" y="553" width="1888" height="48" rx="10" fill="#12020a" opacity=".9"/>
       <rect x="16" y="553" width="1888" height="48" rx="10" fill="none" stroke="url(#glassEdge)" stroke-width="1.5"/>
       <path d="M26,553 H250 L232,601 H26 A10,10 0 0 1 16,591 V563 A10,10 0 0 1 26,553 Z" fill="url(#chipMaroon)" stroke="#f2ead8" stroke-opacity=".35" stroke-width="1"/>
-      <text inkscape:label="{a.acc | acc} fit:186" x="122" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.1" filter="url(#textShadow)"><tspan>97.43%</tspan></text>
+      <text inkscape:label="{a.acc | acc} fit:186 hide:bar.points" x="122" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.1" filter="url(#textShadow)"><tspan>97.43%</tspan></text>
+      <text inkscape:label="{a.matchPoints | pts} fit:186 show:bar.points" x="122" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.1" filter="url(#textShadow)"><tspan>77.58</tspan></text>
       <path d="M1688,553 H1894 A10,10 0 0 1 1904,563 V591 A10,10 0 0 1 1894,601 H1670 Z" fill="url(#chipCream)"/>
-      <text inkscape:label="{b.acc | acc} fit:186" x="1798" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:1.1"><tspan>97.43%</tspan></text>
+      <text inkscape:label="{b.acc | acc} fit:186 hide:bar.points" x="1798" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:1.1"><tspan>97.43%</tspan></text>
+      <text inkscape:label="{b.matchPoints | pts} fit:186 show:bar.points" x="1798" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:1.1"><tspan>77.58</tspan></text>
       <g clip-path="url(#winTrack)">
         <rect x="244" y="559" width="1432" height="36" fill="url(#frameB)"/>
         <rect x="244" y="559" width="72" height="36" fill="url(#frameA)"/>
@@ -179,10 +181,10 @@
            written on the far side of the edge, away from the middle mark; a big one between the edge and the middle -->
       <g inkscape:label="#win-edge">
         <rect x="956" y="556" width="8" height="42" rx="3" fill="#fff8e6" stroke="#12020a" stroke-width="1.5"/>
-        <text inkscape:label="#win-lead-a-out" x="976" y="587" style="display:none;text-anchor:start;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:#2a0510;stroke:#2a0510;stroke-width:0.86"><tspan>+{diff | gap}</tspan></text>
-        <text inkscape:label="#win-lead-a-in" x="944" y="587" style="display:none;text-anchor:end;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:url(#cream);stroke:url(#cream);stroke-width:0.86" filter="url(#textShadow)"><tspan>+{diff | gap}</tspan></text>
-        <text inkscape:label="#win-lead-b-out" x="944" y="587" style="display:none;text-anchor:end;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:url(#cream);stroke:url(#cream);stroke-width:0.86" filter="url(#textShadow)"><tspan>+{diff | gap}</tspan></text>
-        <text inkscape:label="#win-lead-b-in" x="976" y="587" style="display:none;text-anchor:start;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:#2a0510;stroke:#2a0510;stroke-width:0.86"><tspan>+{diff | gap}</tspan></text>
+        <text inkscape:label="#win-lead-a-out" x="976" y="587" style="display:none;text-anchor:start;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:#2a0510;stroke:#2a0510;stroke-width:0.86"><tspan>+{bar | lead}</tspan></text>
+        <text inkscape:label="#win-lead-a-in" x="944" y="587" style="display:none;text-anchor:end;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:url(#cream);stroke:url(#cream);stroke-width:0.86" filter="url(#textShadow)"><tspan>+{bar | lead}</tspan></text>
+        <text inkscape:label="#win-lead-b-out" x="944" y="587" style="display:none;text-anchor:end;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:url(#cream);stroke:url(#cream);stroke-width:0.86" filter="url(#textShadow)"><tspan>+{bar | lead}</tspan></text>
+        <text inkscape:label="#win-lead-b-in" x="976" y="587" style="display:none;text-anchor:start;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:#2a0510;stroke:#2a0510;stroke-width:0.86"><tspan>+{bar | lead}</tspan></text>
       </g>
     </g>
     </g>
@@ -249,17 +251,17 @@
       <path inkscape:label="glass" d="M872,607 H1048 A12,12 0 0 1 1060,619 V1040 A12,12 0 0 1 1048,1052 H872 A12,12 0 0 1 860,1040 V619 A12,12 0 0 1 872,607 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
       <!-- who leads, in words -->
       <text x="960" y="640" style="font-family:Geom Graphic;font-size:12px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);opacity:0.85"><tspan>LEADING</tspan></text>
-      <g inkscape:label="show:diff&gt;0" style="display:none">
+      <g inkscape:label="show:bar.lead&gt;0" style="display:none">
         <rect x="872" y="652" width="176" height="74" rx="6" fill="url(#chipMaroon)" stroke="#f2ead8" stroke-opacity=".35" stroke-width="1"/>
         <text inkscape:label="{a.name | upper} fit:164" x="960" y="680" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:17px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.6" filter="url(#textShadow)"><tspan>TEAM</tspan></text>
-        <text inkscape:label="fit:164" x="960" y="713" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:25px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.9" filter="url(#textShadow)"><tspan>+{diff | gap}</tspan></text>
+        <text inkscape:label="fit:164" x="960" y="713" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:25px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.9" filter="url(#textShadow)"><tspan>+{bar | lead}</tspan></text>
       </g>
-      <g inkscape:label="show:diff&lt;0" style="display:none">
+      <g inkscape:label="show:bar.lead&lt;0" style="display:none">
         <rect x="872" y="652" width="176" height="74" rx="6" fill="url(#chipCream)"/>
         <text inkscape:label="{b.name | upper} fit:164" x="960" y="680" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:17px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.6"><tspan>TEAM</tspan></text>
-        <text inkscape:label="fit:164" x="960" y="713" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:25px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.9"><tspan>+{diff | gap}</tspan></text>
+        <text inkscape:label="fit:164" x="960" y="713" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:25px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.9"><tspan>+{bar | lead}</tspan></text>
       </g>
-      <g inkscape:label="hide:diff">
+      <g inkscape:label="hide:bar.lead">
         <rect x="872" y="652" width="176" height="74" rx="6" fill="#12020a" opacity=".55"/>
         <text x="960" y="698" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:22px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.8"><tspan>LEVEL</tspan></text>
       </g>
@@ -285,17 +287,20 @@
 
     <!-- WHO IS WINNING: one bar the whole width of the page, between the top and bottom videos. Maroon grows from the
          left as team A leads and gives way as team B does; the middle mark is level. Each team's accuracy is on its
-         end, and the lead rides the bright edge between the two colours. The bar picks its own scale (tugbar:, see
+         end (on a match scored on match points: the team's points, its players' own points added together), and the
+         lead rides the bright edge between the two colours. The bar picks its own scale (tugbar:, see
          docs/DESIGNING.md): a close map uses the whole bar, and as a lead nears an end the bar zooms out: the ticks
          squeeze together and new ones come in from the ends. The small figure at each end is the lead that would
          reach it. The edge never goes past the 72 px at each end, so a little of the trailing colour is always left. -->
-    <g inkscape:label="winbar tugbar:diff">
+    <g inkscape:label="winbar tugbar:bar">
       <rect x="16" y="553" width="1888" height="48" rx="10" fill="#12020a" opacity=".9"/>
       <rect x="16" y="553" width="1888" height="48" rx="10" fill="none" stroke="url(#glassEdge)" stroke-width="1.5"/>
       <path d="M26,553 H250 L232,601 H26 A10,10 0 0 1 16,591 V563 A10,10 0 0 1 26,553 Z" fill="url(#chipMaroon)" stroke="#f2ead8" stroke-opacity=".35" stroke-width="1"/>
-      <text inkscape:label="{a.acc | acc} #acc-a-team fit:186" x="122" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.1" filter="url(#textShadow)"><tspan>97.43%</tspan></text>
+      <text inkscape:label="{a.acc | acc} #acc-a-team fit:186 hide:bar.points" x="122" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.1" filter="url(#textShadow)"><tspan>97.43%</tspan></text>
+      <text inkscape:label="{a.matchPoints | pts} #acc-a-team fit:186 show:bar.points" x="122" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.1" filter="url(#textShadow)"><tspan>77.58</tspan></text>
       <path d="M1688,553 H1894 A10,10 0 0 1 1904,563 V591 A10,10 0 0 1 1894,601 H1670 Z" fill="url(#chipCream)"/>
-      <text inkscape:label="{b.acc | acc} #acc-b-team fit:186" x="1798" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:1.1"><tspan>97.43%</tspan></text>
+      <text inkscape:label="{b.acc | acc} #acc-b-team fit:186 hide:bar.points" x="1798" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:1.1"><tspan>97.43%</tspan></text>
+      <text inkscape:label="{b.matchPoints | pts} #acc-b-team fit:186 show:bar.points" x="1798" y="589" style="font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:31px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:1.1"><tspan>77.58</tspan></text>
       <g clip-path="url(#winTrack)">
         <rect x="244" y="559" width="1432" height="36" fill="url(#frameB)"/>
         <rect x="244" y="559" width="72" height="36" fill="url(#frameA)"/>
@@ -311,10 +316,10 @@
            written on the far side of the edge, away from the middle mark; a big one between the edge and the middle -->
       <g inkscape:label="#win-edge">
         <rect x="956" y="556" width="8" height="42" rx="3" fill="#fff8e6" stroke="#12020a" stroke-width="1.5"/>
-        <text inkscape:label="#win-lead-a-out" x="976" y="587" style="display:none;text-anchor:start;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:#2a0510;stroke:#2a0510;stroke-width:0.86"><tspan>+{diff | gap}</tspan></text>
-        <text inkscape:label="#win-lead-a-in" x="944" y="587" style="display:none;text-anchor:end;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:url(#cream);stroke:url(#cream);stroke-width:0.86" filter="url(#textShadow)"><tspan>+{diff | gap}</tspan></text>
-        <text inkscape:label="#win-lead-b-out" x="944" y="587" style="display:none;text-anchor:end;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:url(#cream);stroke:url(#cream);stroke-width:0.86" filter="url(#textShadow)"><tspan>+{diff | gap}</tspan></text>
-        <text inkscape:label="#win-lead-b-in" x="976" y="587" style="display:none;text-anchor:start;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:#2a0510;stroke:#2a0510;stroke-width:0.86"><tspan>+{diff | gap}</tspan></text>
+        <text inkscape:label="#win-lead-a-out" x="976" y="587" style="display:none;text-anchor:start;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:#2a0510;stroke:#2a0510;stroke-width:0.86"><tspan>+{bar | lead}</tspan></text>
+        <text inkscape:label="#win-lead-a-in" x="944" y="587" style="display:none;text-anchor:end;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:url(#cream);stroke:url(#cream);stroke-width:0.86" filter="url(#textShadow)"><tspan>+{bar | lead}</tspan></text>
+        <text inkscape:label="#win-lead-b-out" x="944" y="587" style="display:none;text-anchor:end;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:url(#cream);stroke:url(#cream);stroke-width:0.86" filter="url(#textShadow)"><tspan>+{bar | lead}</tspan></text>
+        <text inkscape:label="#win-lead-b-in" x="976" y="587" style="display:none;text-anchor:start;font-family:Shader;letter-spacing:0px;paint-order:stroke;stroke-linejoin:miter;font-feature-settings:'tnum';font-size:24px;fill:#2a0510;stroke:#2a0510;stroke-width:0.86"><tspan>+{bar | lead}</tspan></text>
       </g>
     </g>
   </g>

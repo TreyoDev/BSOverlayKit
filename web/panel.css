@@ -108,3 +108,8 @@ dialog.ask button.danger { border-color: #c0392b; color: #ffb4a8; }
 .people .who small { color: var(--muted); }
 .people .who.off { opacity: .55; }
 .people .who label { margin: 0; display: flex; gap: 6px; align-items: center; color: #eee; flex: none; }
+
+/* test mode is on: the made-up match is what the stream shows. Nobody should have to wonder. */
+body.testing header { background: repeating-linear-gradient(135deg, #5a4300 0 14px, #3a2c00 14px 28px); }
+body.testing header h1::after { content: " · TEST MODE: a made-up match is on the overlay"; color: #ffd76a; font-weight: 600; }
+body.testing #testCard { border-color: #e0a020; }

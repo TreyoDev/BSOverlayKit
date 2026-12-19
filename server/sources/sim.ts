@@ -1,7 +1,7 @@
 // Simulated match source: plays a Bo5 the way a BeatKhana match runs (picks & bans, then per map:
 // players chosen -> map loads -> live scores -> results), so scenes can be designed without a tournament.
 // Controls (panel "Simulator" box): reset, next (one step), auto (run it all), speed.
-import { TUG_FULL, blankSide, type BracketData, type DataSource, type EventMsg, fmtTime, type MapData, type MapSlot, type OverlayData, type PoolItem, type ResultItem, type Side } from "../model.ts";
+import { TUG_FULL, blankSide, sideFigures, type BracketData, type DataSource, type EventMsg, fmtTime, type MapData, type MapSlot, type OverlayData, type PlayerData, type PoolItem, type ResultItem, type Side } from "../model.ts";
 
 /** `sim:` in overlay.yaml renames the simulated match, so previews look like your event. */
 export interface SimOptions {
@@ -9,6 +9,10 @@ export interface SimOptions {
   players?: number;                  // players per map: 1 = 1v1 (the default), 2 = duos, …
   rosterA?: string[]; rosterB?: string[];
   maps?: number;                     // pool size (7 by default). 11 = a finals pool: 6 picks, 4 bans, best of 7
+  /** "points": score maps on BSCompStats' match points (default curve) with this perfect accuracy (0.97 by default),
+   *  to see the score bar in points. Accuracy otherwise. */
+  scoring?: "accuracy" | "points";
+  perfectAcc?: number;
 }
 
 interface Live { score: number; acc: number; combo: number; maxCombo: number; misses: number; health: number; pos: number; skill: number; finished: boolean }
@@ -72,7 +76,9 @@ export class SimSource implements DataSource {
     this.#roster = { a: roster("a", opts.rosterA), b: roster("b", opts.rosterB) };
     this.#pickLineups(0);
     this.#names = { tournament: opts.tournament ?? this.#names.tournament, short: opts.short ?? this.#names.short, round: opts.round ?? this.#names.round };
+    if (opts.scoring === "points") this.#scoring = { scoring: "points", curve: { padding: 0.03, slope: 80, perfectPoints: 100 }, perfectAcc: opts.perfectAcc ?? 0.97 };
   }
+  #scoring: Pick<OverlayData["match"], "scoring" | "curve" | "perfectAcc"> = { scoring: "accuracy", curve: null, perfectAcc: null };
 
   async start(emit: (d: OverlayData) => void, event: (e: EventMsg) => void) {
     this.#emit = emit;
@@ -267,6 +273,12 @@ export class SimSource implements DataSource {
       return {
         ...blankSide(), logoKind: s === "a" ? "msu" as const : "star" as const, avatar: this.#perMap === 1 ? avatar(P[s].name) : "", name: P[s].name, players, roster: this.#roster[s], initials: P[s].name.slice(0, 1), country: P[s].country, seed: P[s].seed, points: pts[s],
         ...(playing ? { score: l.score, acc: l.acc, combo: l.combo, maxCombo: l.maxCombo, misses: l.misses, health: l.health } : {}),
+        // on match points: each player's own points, the side's added together (the score bar)
+        ...(playing && this.#scoring.scoring === "points" ? (() => {
+          const fig = sideFigures(players.map((p) => p.acc), this.#scoring);
+          players.forEach((p, i) => ((p as PlayerData).matchPoints = fig.each[i]));
+          return { matchPoints: fig.matchPoints };
+        })() : {}),
         finished: playing && l.finished, leading: playing && l.score > o.score, winner: matchWinner === s,
       };
     };
@@ -296,7 +308,7 @@ export class SimSource implements DataSource {
       tournament: { name: this.#names.tournament, short: this.#names.short, round: this.#names.round },
       match: {
         label: this.#names.round, bestOf: this.#slots, need: this.#need, phase: this.#phase,
-        playersPerMap: this.#perMap, solo: this.#perMap === 1, load: this.#phase === "loading" ? "loading" : "",
+        playersPerMap: this.#perMap, solo: this.#perMap === 1, ...this.#scoring, load: this.#phase === "loading" ? "loading" : "",
         mapNumber: this.#played.length + (this.#phase === "finished" || this.#phase === "done" ? 0 : 1),
         winner: matchWinner, winnerName: name(matchWinner),
         maps: Array.from({ length: this.#slots }, (_, i): MapSlot => {

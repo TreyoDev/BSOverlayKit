@@ -13,6 +13,9 @@ export interface PlayerData {
   // live while the map is played (from TA), or the final score once entered
   score: number;
   acc: number | null;
+  /** Their own match points on the map (the curve applied to their accuracy). Null unless the match is scored on
+   *  match points and the map has a perfect accuracy, and while they have no accuracy yet. */
+  matchPoints?: number | null;
   combo: number;
   misses: number;
   finished: boolean;
@@ -32,8 +35,9 @@ export interface SideData {
   country: string;         // ISO alpha-2
   seed: number | null;
   points: number;          // maps won in this match
-  /** Match points on the current (or last) map: the team's mean points. Null unless the match is scored on match
-   *  points and the map has a perfect accuracy. Live while a map is played. */
+  /** Match points on the current (or last) map: the lineup players' own match points ADDED together (never a curve
+   *  of an average accuracy, never a sum of accuracies). Null unless the match is scored on match points and the map
+   *  has a perfect accuracy, or before anyone on the side has a score. Live while a map is played. */
   matchPoints: number | null;
   // live, while a map is played (0 otherwise)
   score: number;
@@ -119,8 +123,14 @@ export interface OverlayData {
   b: SideData;
   diff: number;            // a.acc - b.acc while playing
   tug: number;             // 0..1, 0.5 = even; a lead of TUG_FULL (10 % accuracy) fills it
+  /** What the "who is winning" score bar (`tugbar:bar`) shows: see `scoreBar`. Filled in as the data is sent. */
+  bar?: ScoreBar;
   // current or next map; pickedBy/pickedByName: the side that picked it (null/"" for the tiebreaker)
   map: (MapData & { progress: number; time: string; pickedBy: Side | null; pickedByName: string; tiebreaker: boolean }) | null;
+  /** Getting Ready: the map to play next and its two lineups. Unlike `map` (and the sides), which stay on the map whose
+   *  result is up while it is, this is always the next map, so Getting Ready can come on during that result.
+   *  `number`: its place in the match (MAP n), which `match.mapNumber` is not while the result before it is up. */
+  next?: { map: NonNullable<OverlayData["map"]>; number: number; a: { players: PlayerData[] }; b: { players: PlayerData[] } } | null;
   pool: PoolItem[];
   picks: {
     next: { type: "pick" | "ban"; verb: "picking" | "banning"; by: Side; byName: string } | null;
@@ -342,11 +352,59 @@ export const blankSide = (): SideData => ({
   matchPoints: null, score: 0, acc: null, combo: 0, maxCombo: 0, misses: 0, health: 0.5, finished: false, leading: false, winner: false,
 });
 
+/**
+ * The score bar: which side is winning the map, and by how much, exactly as BSCompStats decides it.
+ *
+ * On a match scored on match points the site gives each side the MEAN of its players' points and the higher mean
+ * takes the map. The bar shows that same figure turned back into a percentage (each side's `acc`: the accuracy that
+ * earns its mean points), because a percentage is what viewers read: so the bar always points at the side the site
+ * will give the map to, also when the sides have different numbers of scores (2 v 1, a player with no score yet).
+ * A sum of the players' points did not: two players at 90 % "led" one at 95 %, who wins the map.
+ * On accuracy it is the mean accuracy. Either way `lead` is `diff` (a − b, a fraction) and `full` 1; `points` stays
+ * for designs made for an earlier bar and is always false.
+ */
+export interface ScoreBar { points: boolean; lead: number; full: number }
+export function scoreBar(d: Pick<OverlayData, "diff">): ScoreBar {
+  return { points: false, lead: d.diff, full: 1 };
+}
+
+/** A side's match points as BSCompStats gives them: the mean of its players' own points; null when none has any yet. */
+export function sidePoints(each: readonly (number | null | undefined)[]): number | null {
+  const own = each.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+  return own.length ? own.reduce((t, x) => t + x, 0) / own.length : null;
+}
+
+/**
+ * One side's figures while a map is played, from its players' accuracies (null: none yet), as the match is scored.
+ * On match points each player's accuracy goes through the curve on its own (`each`), and the side's `matchPoints`
+ * are the mean of those, as on the site: never the curve of an average accuracy. `acc` is the accuracy
+ * that earns the mean of the curve, which is what BSCompStats decides the map on (so `leading` follows the result).
+ * On accuracy: the plain mean, and no points.
+ */
+export function sideFigures(accs: readonly (number | null | undefined)[], match: Pick<OverlayData["match"], "scoring" | "curve" | "perfectAcc">) {
+  const have = accs.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+  const curve = match.scoring === "points" ? match.curve ?? null : null;
+  if (!curve) return { acc: have.length ? have.reduce((t, x) => t + x, 0) / have.length : null, matchPoints: null, each: accs.map(() => null) };
+  const each = accs.map((x) => (typeof x === "number" && Number.isFinite(x) ? curvePoints(x, match.perfectAcc, curve) : null));
+  return {
+    acc: have.length ? accuracyForRaw(have.reduce((t, x) => t + rawCurve(x, curve), 0) / have.length, curve) : null,
+    matchPoints: sidePoints(each),
+    each,
+  };
+}
+
 /** BSCompStats' match points curve (packages/core/src/match/points.ts there; keep the two the same). */
 export const rawCurve = (acc: number, c: { padding: number; slope: number }) => {
   const a = Math.min(1, Math.max(0, acc));
   return 1 / (1 + c.padding - a) + c.slope * a;
 };
+/** Match points for an accuracy on a map with this perfect accuracy: 0% is 0 points, the perfect accuracy is worth
+ *  `perfectPoints` (BSCompStats' `matchPoints`). Null without a perfect accuracy above 0. */
+export function curvePoints(acc: number, perfect: number | null | undefined, c: { padding: number; slope: number; perfectPoints: number }): number | null {
+  if (!perfect || !(perfect > 0)) return null;
+  const zero = rawCurve(0, c);
+  return (c.perfectPoints * (rawCurve(acc, c) - zero)) / (rawCurve(perfect, c) - zero);
+}
 /** The curve run backwards: the accuracy whose curve value is `raw` (1 where not even 100% reaches it). */
 export function accuracyForRaw(raw: number, c: { padding: number; slope: number }): number {
   if (!Number.isFinite(raw) || raw > rawCurve(1, c)) return 1;
@@ -357,3 +415,13 @@ export function accuracyForRaw(raw: number, c: { padding: number; slope: number 
 }
 
 export const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/**
+ * Getting Ready's map and lineups: the source's `next` when it gives one (BSCompStats does: the map to play next, while
+ * `map` and the sides may still be on the map whose result is up), else the map in hand and the sides' players (a
+ * source that shows no result, such as the simulator, has nothing else up).
+ */
+export function nextUp(d: OverlayData): OverlayData["next"] {
+  if (d.next !== undefined) return d.next;
+  return d.map ? { map: d.map, number: d.match.mapNumber, a: { players: d.a.players }, b: { players: d.b.players } } : null;
+}

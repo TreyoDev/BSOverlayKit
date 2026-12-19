@@ -48,6 +48,12 @@ Which tournament it follows to begin with is `BSCS_TOURNAMENT` in `.env`. When t
 tournament, the panel's BSCompStats card has a Tournament list to switch between them; the choice is kept over a
 restart, until `BSCS_TOURNAMENT` itself is changed. Which match is followed is chosen in the panel.
 
+### Trying it without a match
+
+The panel's **Test mode** card puts a made-up match with fake players on the overlay (scenes, live numbers, results,
+the lot), with nothing to configure or restart: no environment variable changes, the site and TournamentAssistant are
+not involved. **Off** puts the real match back; a restart ends it too. It shows on stream if OBS is on the overlay.
+
 ### Signing in with a BSCompStats account
 
 Instead of passing the login code around, people can sign in to the panel with their account on the site:

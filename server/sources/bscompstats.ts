@@ -14,7 +14,7 @@
 // turns both into the overlay's live state (phase loading/playing, numbers per side and lineup slot), and names each
 // lineup player's TA live-replay stream for the video holes (`taLive`). Matches that are not in TA mode have no live
 // play: a map is "waiting" until its scores are in, then the scores show as the map's result.
-import { TUG_FULL, blankSide, type BracketData, type DataSource, type EventMsg, fmtTime, type LiveState, type MapSlot, type OverlayData, type PlayerData, type PlayingNow, type PoolItem, type RosterPlayer, type ResultItem, type Side, type TeamInfo } from "../model.ts";
+import { TUG_FULL, accuracyForRaw, blankSide, rawCurve, sidePoints, type BracketData, type DataSource, type EventMsg, fmtTime, type LiveState, type MapSlot, type OverlayData, type PlayerData, type PlayingNow, type PoolItem, type RosterPlayer, type ResultItem, type Side, type TeamInfo } from "../model.ts";
 
 /**
  * Who is in a TA song in this match at `now`: null unless the next map's start says "playing" (so not while it
@@ -45,7 +45,8 @@ export function playingIn(m: Match, live: LiveEvent | null, now: number, seen: M
   return players.length ? { run: `${key}:${startedAt}`, until, players } : null;
 }
 
-export interface BscsOptions { url?: string; tournament?: string; match?: string }
+/** `fetch`: what the site is read with (test mode reads a stand-in site in this process: sources/rehearsal.ts). */
+export interface BscsOptions { url?: string; tournament?: string; match?: string; fetch?: typeof fetch }
 /** Someone who may sign in to this overlay with their account on the site. */
 export interface SitePerson { id: string; name: string | null; image: string | null }
 
@@ -54,15 +55,25 @@ interface PoolMap {
   poolMapId: string; name: string; mapper: string | null; artist?: string | null; coverImage: string | null;
   difficultyLabel: string; isTiebreaker: boolean; duration: number; perfectAcc?: number | null; category?: string | null; bpm?: number; hash?: string;
 }
-interface Run { playerId: string; playerName: string; score: number; accuracy: number | null; failed: boolean }
+interface Run { playerId: string; playerName: string; score: number; accuracy: number | null; failed: boolean; points?: number | null }
 interface Go { accEquivalent: number | null; points?: number | null; counted: boolean; complete: boolean; runs: Run[] }
-interface PlannedMap {
+export interface PlannedMap {
   order: number; poolMapId: string; matchMapId: string; isTiebreaker: boolean; pickedByTeamId: string | null; map: PoolMap;
   lineups: Record<string, string[]>; scores: Record<string, Run[]>; goes: Record<string, Go[]>;
-  scoresClosed: boolean; result: { winnerId: string | null; decided: boolean };
+  scoresClosed: boolean;
+  /** `teams`: each team's counted figures (the site's own; absent for a team with nothing recorded, and from older sites). */
+  result: { winnerId: string | null; decided: boolean; teams?: Record<string, { accEquivalent?: number | null } | undefined> };
   // a map run through TA: who asked for the start, and how far TA is ("loading" / "playing" / "finished" / "error")
   start?: { requestedAt?: string | null; playRequestedAt?: string | null;
     status?: { phase?: string | null; startedAt?: string | number | null; players?: { playerId: string; state: string; score?: number; accuracy?: number }[] } | null } | null;
+}
+/**
+ * A map that was really played: its scores are closed AND someone has a run on it. Completing a match closes every
+ * map's scores, the ones never played too; those are not results (no "played" pip, no result, not the last map).
+ */
+export function playedMap(p: Pick<PlannedMap, "scoresClosed" | "scores" | "goes">): boolean {
+  if (!p.scoresClosed) return false;
+  return Object.values(p.scores ?? {}).some((runs) => runs?.length) || Object.values(p.goes ?? {}).some((goes) => goes?.some((g) => g.runs?.length));
 }
 interface Team { id: string; name: string; color: string; logo?: string | null;
   players: { id: string; name: string; avatar: string | null; beatLeaderId?: string | null; taPlatformId?: string | null; replays?: string[];
@@ -103,6 +114,7 @@ export class BscsSource implements DataSource {
   #tournament: string;
   #matchId: string;
   #key: string;
+  #fetch: typeof fetch;
   #match: Match | null = null;
   #prev: Match | null = null;
   #bracket: BracketData | null = null;
@@ -111,6 +123,8 @@ export class BscsSource implements DataSource {
   #abort: AbortController | null = null;
   #timer?: ReturnType<typeof setInterval>;
   #finishedUntil = 0;
+  /** The match being followed came after another one in this run (not: the overlay just started on it). */
+  #afterAnother = false;
   #auto = true;          // no match picked in the panel: follow the newest unfinished one
   #holdTimer?: ReturnType<typeof setTimeout>;
   #live: (l: LiveState | null) => void = () => {};
@@ -134,6 +148,7 @@ export class BscsSource implements DataSource {
     this.#matchId = opts.match ?? "";
     this.#auto = !this.#matchId;
     this.#key = key;
+    this.#fetch = opts.fetch ?? ((input, init) => fetch(input, init));
   }
 
   async start(emit: (d: OverlayData) => void, event: (e: EventMsg) => void, live?: (l: LiveState | null) => void) {
@@ -147,7 +162,7 @@ export class BscsSource implements DataSource {
     if (this.#matchId) this.#follow(this.#matchId);
     this.#push();
   }
-  async stop() { clearInterval(this.#timer); clearInterval(this.#accessTimer); this.#abort?.abort(); }
+  async stop() { clearTimeout(this.#holdTimer); clearInterval(this.#timer); clearInterval(this.#accessTimer); this.#abort?.abort(); }
   status() { return `BSCompStats · ${this.#status}`; }
 
   /** The panel: which matches exist, and which one is followed. */
@@ -163,7 +178,7 @@ export class BscsSource implements DataSource {
   }
   /** The person a sign-in code names. Throws with the site's own words when the code is not accepted. */
   async exchange(code: string): Promise<SitePerson> {
-    const r = await fetch(`${this.#url}/api/v1/connect/token`, {
+    const r = await this.#fetch(`${this.#url}/api/v1/connect/token`, {
       method: "POST", headers: { authorization: `Bearer ${this.#key}`, "content-type": "application/json" }, body: JSON.stringify({ code }),
     });
     const body = await r.json().catch(() => ({}));
@@ -219,7 +234,8 @@ export class BscsSource implements DataSource {
 
   // ---------------------------------------------------------------- connection
   async #api(path: string) {
-    const r = await fetch(`${this.#url}/api/v1${path}`, { headers: { authorization: `Bearer ${this.#key}` } });
+    // (a site that takes the connection and never answers must not hold up whoever is waiting: starting, test mode off)
+    const r = await this.#fetch(`${this.#url}/api/v1${path}`, { headers: { authorization: `Bearer ${this.#key}` }, signal: AbortSignal.timeout(10_000) });
     if (!r.ok) throw new Error(`${path}: ${r.status} ${(await r.text()).slice(0, 120)}`);
     return r.json();
   }
@@ -285,7 +301,11 @@ export class BscsSource implements DataSource {
 
   #follow(id: string) {
     this.#abort?.abort();
+    if (id && this.#matchId && id !== this.#matchId) this.#afterAnother = true;
     this.#matchId = id;
+    // another match: the result banner being held was the old match's
+    clearTimeout(this.#holdTimer);
+    this.#finishedUntil = 0;
     this.#match = this.#prev = null;
     this.#lastLive = null;
     this.#sendLive();
@@ -297,7 +317,7 @@ export class BscsSource implements DataSource {
       while (!abort.signal.aborted) {
         try {
           this.#status = "connecting…";
-          const r = await fetch(`${this.#url}/api/v1/matches/${encodeURIComponent(id)}/events`, {
+          const r = await this.#fetch(`${this.#url}/api/v1/matches/${encodeURIComponent(id)}/events`, {
             headers: { authorization: `Bearer ${this.#key}`, accept: "text/event-stream" }, signal: abort.signal,
           });
           if (r.status === 404) {
@@ -369,9 +389,26 @@ export class BscsSource implements DataSource {
     this.#match = m;
     const idx = (poolMapId: string) => m.pool.maps.findIndex((p) => p.poolMapId === poolMapId);
     const sideOf = (teamId: string | null): Side | undefined => (teamId === m.teamA.id ? "a" : teamId === m.teamB.id ? "b" : undefined);
+    // a map is up: the next one to play is known and nobody has a pick or ban to make first (the last pick of the
+    // pick/ban phase, a pick made between maps, or the map before it closing with this one already picked)
+    const upNext = (x: Match) => (!this.#over(x).over && !(x.pending && !x.pending.waitingForPoolMapId)
+      ? x.plannedMaps.find((p) => !p.scoresClosed)?.matchMapId ?? null : null);
     if (!prev) {
-      if (!m.actions.length && m.state === "PICKBAN") this.#event({ name: "matchStart" });
+      // A match seen for the first time. One that follows another (the next bracket match) starts the show's match
+      // scenes wherever it has got to: picked, lined up and loaded within seconds, it was never seen with no picks,
+      // and the last match's Final stayed up until the song began.
+      const fresh = !m.actions.length && m.state === "PICKBAN";
+      if (fresh || (this.#afterAnother && !this.#over(m).over)) {
+        this.#event({ name: "matchStart" });
+        if (!fresh && upNext(m)) this.#event({ name: "mapNext", why: "pick" });
+      }
+      // Found already decided (the overlay, or its source, started after the match ended): what a decided match
+      // does to the scenes still happens, or Match / Getting Ready stayed up on a finished match for good.
+      else if (this.#over(m).over) this.#event({ name: "matchEnd", side: this.#over(m).winner ?? undefined });
+      this.#afterAnother = false;
     } else {
+      // decided, and then not (opened again, or a replay called on the deciding map): its scenes again, not Final
+      if (this.#over(prev).over && !this.#over(m).over) this.#event({ name: "matchStart" });
       for (const a of m.actions.slice(prev.actions.length)) {
         this.#event({ name: a.type === "PICK" ? "mapPick" : "mapBan", item: idx(a.poolMapId), side: sideOf(a.teamId) });
       }
@@ -382,7 +419,7 @@ export class BscsSource implements DataSource {
         // TA says every player is done with the song (finished, failed or gone), before the referee closes the map
         const over = (p?: PlannedMap) => (p?.start?.status?.phase === "finished" ? p.start.requestedAt ?? "" : null);
         if (!pm.scoresClosed && over(pm) !== null && over(pm) !== over(was)) this.#event({ name: "songEnd" });
-        if (pm.scoresClosed && !was?.scoresClosed) {
+        if (playedMap(pm) && !(was && playedMap(was))) {
           this.#finishedUntil = Date.now() + RESULT_HOLD_MS;
           clearTimeout(this.#holdTimer);
           this.#holdTimer = setTimeout(() => this.#push(), RESULT_HOLD_MS + 50);
@@ -390,10 +427,6 @@ export class BscsSource implements DataSource {
         }
       }
       if (this.#over(m).over && !this.#over(prev).over) this.#event({ name: "matchEnd", side: this.#over(m).winner ?? undefined });
-      // a map is up: the next one to play is known and nobody has a pick or ban to make first (the last pick of the
-      // pick/ban phase, a pick made between maps, or the map before it closing with this one already picked)
-      const upNext = (x: Match) => (!this.#over(x).over && !(x.pending && !x.pending.waitingForPoolMapId)
-        ? x.plannedMaps.find((p) => !p.scoresClosed)?.matchMapId ?? null : null);
       // "pick": this update carries the pick (or ban) that settled it; "result": nothing was chosen just now, the map
       // before it ended and this one was already waiting
       if (upNext(m) && upNext(m) !== upNext(prev)) this.#event({ name: "mapNext", why: m.actions.length > prev.actions.length ? "pick" : "result" });
@@ -485,11 +518,13 @@ export class BscsSource implements DataSource {
     const { over, winner } = this.#over(m);
 
     const current = over ? null : m.plannedMaps.find((p) => !p.scoresClosed) ?? null;
-    const lastClosed = [...m.plannedMaps].reverse().find((p) => p.scoresClosed) ?? null;
+    // the last map really played (one closed unplayed when the match was completed early is not it)
+    const lastClosed = [...m.plannedMaps].reverse().find(playedMap) ?? null;
     const waiting = m.pending?.waitingForPoolMapId ?? null;
     const phase: OverlayData["match"]["phase"] =
       over ? "done"
-      : Date.now() < this.#finishedUntil && lastClosed ? "finished"
+      // the result stays up for a while, but not past the next map's start (then the live song is what is shown)
+      : Date.now() < this.#finishedUntil && lastClosed && !current?.start?.requestedAt ? "finished"
       : m.pending && !waiting ? "picks"
       : current ? "waiting"
       : "finished";
@@ -499,22 +534,40 @@ export class BscsSource implements DataSource {
       category: p.category ?? (p.isTiebreaker ? "Tiebreaker" : ""), cover: p.coverImage ?? "", bpm: Math.round(p.bpm ?? 0),
       nps: 0, duration: p.duration, length: fmtTime(p.duration),
     });
-    // a team's go on a map: the counted attempt (the best when a replay was called)
-    const goOf = (pm: PlannedMap, s: Side) => {
-      const goes = pm.goes[teamOf(s).id] ?? [];
-      return goes.find((g) => g.counted) ?? goes.at(-1) ?? null;
+    const curve = m.scoring?.mode === "MATCH_POINTS" ? m.scoring.curve ?? null : null;
+    // A team's go on a map: the runs that count. Usually one whole go (the best, when a replay was called). Where
+    // each player's best run counts (BEST_EACH) they can come from different goes: then no go is the counted one, and
+    // the site's `scores` holds the runs that are. Before any run counts: the newest go, as it stands.
+    const goOf = (pm: PlannedMap, s: Side): Pick<Go, "runs" | "accEquivalent" | "complete"> | null => {
+      const id = teamOf(s).id;
+      const goes = pm.goes?.[id] ?? [];
+      const counted = goes.find((g) => g.counted);
+      if (counted) return counted;
+      const runs = pm.scores?.[id] ?? [];
+      if (!runs.length) return goes.at(-1) ?? null;
+      const accs = runs.map((r) => r.accuracy).filter((x): x is number => typeof x === "number");
+      const mean = (f: (a: number) => number) => accs.reduce((t, a) => t + f(a), 0) / accs.length;
+      // the site's own figure for the counted runs; worked out here only for a site that does not send it
+      const own = !accs.length ? null : curve ? accuracyForRaw(mean((a) => rawCurve(a, curve)), curve) : mean((a) => a);
+      return { runs, accEquivalent: pm.result?.teams?.[id]?.accEquivalent ?? own, complete: runs.length >= (pm.lineups?.[id]?.length || perMap) };
     };
-    const lineupMap = current ?? lastClosed;
-    const playersOf = (s: Side): PlayerData[] => {
+    // What Match (and Picks & Bans, Final) show: the map whose result is up while it is ("finished": its name, number,
+    // lineups, scores and lead), else the map to play next; with neither (the match over), the last one played.
+    // Getting Ready shows the map to play next at all times: `next`.
+    const focus = phase === "finished" ? lastClosed : current;
+    const lineupMap = focus ?? lastClosed;
+    const playersOn = (pm: PlannedMap | null, s: Side): PlayerData[] => {
       const team = teamOf(s);
-      const ids = lineupMap?.lineups[team.id] ?? [];
-      const runs = lineupMap ? goOf(lineupMap, s)?.runs ?? [] : [];
+      const ids = pm?.lineups[team.id] ?? [];
+      const runs = pm ? goOf(pm, s)?.runs ?? [] : [];
       return ids.map((id) => {
         const p = team.players.find((x) => x.id === id);
         const run = runs.find((r) => r.playerId === id);
-        return { name: p?.name ?? "?", avatar: this.#abs(p?.avatar), sabers: p?.sabers ?? null, score: run?.score ?? 0, acc: run?.accuracy ?? null, combo: 0, misses: 0, finished: !!run };
+        return { name: p?.name ?? "?", avatar: this.#abs(p?.avatar), sabers: p?.sabers ?? null, score: run?.score ?? 0, acc: run?.accuracy ?? null,
+          matchPoints: run?.points ?? null, combo: 0, misses: 0, finished: !!run };
       });
     };
+    const playersOf = (s: Side) => playersOn(lineupMap, s);
     const side = (s: Side) => {
       const team = teamOf(s);
       const go = lineupMap ? goOf(lineupMap, s) : null;
@@ -523,7 +576,8 @@ export class BscsSource implements DataSource {
         ...blankSide(), ...this.#teamInfo(team), initials: team.name.slice(0, 1), points: m.scoreboard[s],
         avatar: perMap === 1 ? playersOf(s)[0]?.avatar ?? "" : "",
         players: playersOf(s), roster: team.players.map((p) => p.name),
-        acc: go?.accEquivalent ?? null, matchPoints: go?.points ?? null, score: (go?.runs ?? []).reduce((t, r) => t + (r.score || 0), 0),
+        // the side's points as the site gives them: the mean of its players' own (worked out from the runs that count)
+        acc: go?.accEquivalent ?? null, matchPoints: sidePoints((go?.runs ?? []).map((r) => r.points)), score: (go?.runs ?? []).reduce((t, r) => t + (r.score || 0), 0),
         finished: !!go?.complete, leading: (go?.accEquivalent ?? 0) > (other?.accEquivalent ?? 0), winner: winner === s,
       };
     };
@@ -532,14 +586,14 @@ export class BscsSource implements DataSource {
     const acts = new Map(m.actions.map((a) => [a.poolMapId, a]));
     const pool: PoolItem[] = m.pool.maps.map((p) => {
       const act = acts.get(p.poolMapId), pm = planned.get(p.poolMapId);
-      const state: PoolItem["state"] = pm && pm === current ? "current" : pm?.scoresClosed ? "played"
+      const state: PoolItem["state"] = pm && pm === current ? "current" : pm && playedMap(pm) ? "played"
         : act?.type === "BAN" ? "banned" : act?.type === "PICK" ? "picked" : p.isTiebreaker ? "tiebreaker" : "available";
       const by = sideOf(act?.teamId ?? pm?.pickedByTeamId ?? null);
-      const w = pm?.scoresClosed ? sideOf(pm.result.winnerId) : null;
+      const w = pm && playedMap(pm) ? sideOf(pm.result.winnerId) : null;
       return { ...mapData(p), state, by, byName: nameOf(by), order: pm?.order ?? null, winner: w, winnerName: nameOf(w) };
     });
 
-    const results: ResultItem[] = m.plannedMaps.filter((p) => p.scoresClosed).map((p, n) => {
+    const results: ResultItem[] = m.plannedMaps.filter(playedMap).map((p, n) => {
       const res = (s: Side) => {
         const g = goOf(p, s);
         return { acc: g?.accEquivalent ?? 0, score: (g?.runs ?? []).reduce((t, r) => t + (r.score || 0), 0), misses: 0 };
@@ -562,31 +616,43 @@ export class BscsSource implements DataSource {
     const mapSlots: MapSlot[] = Array.from({ length: slots }, (_, i) => {
       const p = m.plannedMaps.find((x) => x.order === i + 1);
       const tb = i === slots - 1 && slots > picks;
+      const played = !!p && playedMap(p);
       return {
         number: i + 1, label: tb ? "TB" : `MAP ${i + 1}`, tiebreaker: tb,
-        state: p?.scoresClosed ? "played" : p && p === current ? "current" : over ? "unneeded" : "upcoming",
-        name: p?.map.name ?? "", winner: p?.scoresClosed ? sideOf(p.result.winnerId) : null, winnerName: nameOf(p?.scoresClosed ? sideOf(p.result.winnerId) : null),
+        // a map left unplayed (the match decided, or completed early, or closed without scores: skipped) is not
+        // needed, whatever its scores say
+        state: played ? "played" : p && p === current ? "current" : over || p?.scoresClosed ? "unneeded" : "upcoming",
+        name: p?.map.name ?? "", winner: played ? sideOf(p!.result.winnerId) : null, winnerName: nameOf(played ? sideOf(p!.result.winnerId) : null),
       };
     });
 
-    const shown = current ?? (phase === "finished" ? lastClosed : null);
+    // the match over: the map that decided it stays up (its result is what is being announced)
+    const shown = focus ?? (over ? lastClosed : null);
     const a = side("a"), b = side("b");
     const diff = (a.acc ?? 0) - (b.acc ?? 0);
     this.#emit({
       tournament: { name: m.tournament.name, short: "", round: m.name },
       match: {
         label: m.name, bestOf: slots, need, phase,
-        mapNumber: Math.min(slots, m.plannedMaps.filter((p) => p.scoresClosed).length + (current ? 1 : 0)) || 1, load: "",
+        // the map's own place in the match (MAP n on the pips), so a map skipped before it does not shift the count
+        mapNumber: Math.min(slots, (focus ?? lastClosed)?.order ?? 1) || 1, load: "",
         winner, winnerName: nameOf(winner), maps: mapSlots, playersPerMap: perMap, solo: perMap === 1,
         scoring: m.scoring?.mode === "MATCH_POINTS" ? "points" : "accuracy",
-        curve: m.scoring?.mode === "MATCH_POINTS" ? m.scoring.curve ?? null : null,
-        perfectAcc: (current ?? lastClosed)?.map.perfectAcc ?? null,
+        curve,
+        perfectAcc: lineupMap?.map.perfectAcc ?? null,
       },
       a, b, diff,
       tug: 0.5 + Math.max(-1, Math.min(1, diff / TUG_FULL)) / 2,
       map: shown ? {
         ...mapData(shown.map), progress: shown.scoresClosed ? 1 : 0, time: fmtTime(0),
         pickedBy: sideOf(shown.pickedByTeamId), pickedByName: nameOf(sideOf(shown.pickedByTeamId)), tiebreaker: !!shown.isTiebreaker,
+      } : null,
+      // Getting Ready: the map to play next and who plays it, also while the map before it still has its result up
+      next: current ? {
+        map: { ...mapData(current.map), progress: 0, time: fmtTime(0), pickedBy: sideOf(current.pickedByTeamId),
+          pickedByName: nameOf(sideOf(current.pickedByTeamId)), tiebreaker: !!current.isTiebreaker },
+        number: Math.min(slots, current.order) || 1,
+        a: { players: playersOn(current, "a") }, b: { players: playersOn(current, "b") },
       } : null,
       pool,
       picks: {

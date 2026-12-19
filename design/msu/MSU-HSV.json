@@ -1,177 +1,64 @@
 {
   "majorVersion": 3,
-  "minorVersion": 5,
+  "minorVersion": 3,
   "patchVersion": 3,
+  "isDefaultConfig": false,
   "displayMode": "format",
   "doIntermediateUpdates": true,
-  "assumeMaxPostSwing": false,
+  "timeDependencyDecimalPrecision": 0,
+  "timeDependencyDecimalOffset": 0,
   "judgments": [
     {
-      "threshold": 115,
-      "text": "<size=150%><u>%s</u></size>",
-      "color": [
-        0.89,
-        0.278,
-        0.318,
-        1.0
-      ],
-      "fade": false
-    },
-    {
-      "threshold": 113,
-      "text": "<size=130%>%B%s%A</size>",
-      "color": [
-        0.89,
-        0.278,
-        0.318,
-        1.0
-      ],
-      "fade": false
-    },
-    {
-      "threshold": 112,
-      "text": "<size=110%>%B%s%A</size>",
-      "color": [
-        0.965,
-        0.961,
-        0.957,
-        1.0
-      ],
-      "fade": false
-    },
-    {
-      "threshold": 109,
-      "text": "<size=110%>%B%s%A</size>",
-      "color": [
-        0.871,
-        0.867,
-        0.855,
-        1.0
-      ],
-      "fade": true
-    },
-    {
       "threshold": 100,
-      "text": "<size=110%>%B%s%A</size>",
+      "text": "%n%n%C%n%B%A",
       "color": [
-        0.961,
-        0.761,
-        0.067,
-        1.0
-      ],
-      "fade": true
+        1.000,
+        1.000,
+        1.000,
+        1.000
+      ]
+    },
+    {
+      "threshold": 1,
+      "text": "<color=#E5A50A><size=230%>%s</size></color>",
+      "color": [
+        1.000,
+        1.000,
+        1.000,
+        1.000
+      ]
     },
     {
       "threshold": 0,
-      "text": "<size=80%>%B%s%A</size>",
+      "text": "<color=#E34751><size=450%>!!  0  !!</size></color>",
       "color": [
-        0.961,
-        0.761,
-        0.067,
-        1.0
-      ],
-      "fade": false
+        1.000,
+        1.000,
+        1.000,
+        1.000
+      ]
     }
   ],
-  "chainHeadJudgments": [
-    {
-      "threshold": 85,
-      "text": "<size=150%><u>%s</u></size>",
-      "color": [
-        0.89,
-        0.278,
-        0.318,
-        1.0
-      ],
-      "fade": false
-    },
-    {
-      "threshold": 83,
-      "text": "<size=130%>%B%s%A</size>",
-      "color": [
-        0.89,
-        0.278,
-        0.318,
-        1.0
-      ],
-      "fade": false
-    },
-    {
-      "threshold": 82,
-      "text": "<size=110%>%B%s%A</size>",
-      "color": [
-        0.965,
-        0.961,
-        0.957,
-        1.0
-      ],
-      "fade": false
-    },
-    {
-      "threshold": 79,
-      "text": "<size=110%>%B%s%A</size>",
-      "color": [
-        0.871,
-        0.867,
-        0.855,
-        1.0
-      ],
-      "fade": false
-    },
-    {
-      "threshold": 70,
-      "text": "<size=110%>%B%s%A</size>",
-      "color": [
-        0.961,
-        0.761,
-        0.067,
-        1.0
-      ],
-      "fade": true
-    },
-    {
-      "threshold": 0,
-      "text": "<size=80%>%B%s%A</size>",
-      "color": [
-        0.961,
-        0.761,
-        0.067,
-        1.0
-      ],
-      "fade": false
-    }
-  ],
-  "chainLinkDisplay": {
-    "text": "<alpha=#80><size=80%>%s",
-    "color": [
-      1.0,
-      1.0,
-      1.0,
-      1.0
-    ]
-  },
   "beforeCutAngleJudgments": [
     {
       "threshold": 70,
       "text": ""
     },
     {
-      "threshold": 65,
-      "text": "<color=#F5C211>-</color>"
+      "threshold": 64,
+      "text": "<color=#FF002A><size=300%>.</size></color>"
+    },
+    {
+      "threshold": 58,
+      "text": "<color=#FF002A><size=300%>..</size></color>"
+    },
+    {
+      "threshold": 52,
+      "text": "<color=#FF002A><size=300%>...</size></color>"
     },
     {
       "threshold": 0,
-      "text": "<color=#F5C211>=</color>"
-    }
-  ],
-  "accuracyJudgments": [
-    {
-      "threshold": 15,
-      "text": ""
-    },
-    {
-      "threshold": 0,
-      "text": ""
+      "text": "<color=#FF002A><size=300%>....</size></color>"
     }
   ],
   "afterCutAngleJudgments": [
@@ -180,17 +67,86 @@
       "text": ""
     },
     {
-      "threshold": 25,
-      "text": "<color=#F5C211>-</color>"
+      "threshold": 24,
+      "text": "<color=#FF002A><size=300%>.</size></color>"
+    },
+    {
+      "threshold": 18,
+      "text": "<color=#FF002A><size=300%>..</size></color>"
+    },
+    {
+      "threshold": 12,
+      "text": "<color=#FF002A><size=300%>...</size></color>"
     },
     {
       "threshold": 0,
-      "text": "<color=#F5C211>=</color>"
+      "text": "<color=#FF002A><size=300%>....</size></color>"
     }
   ],
-  "timeDependenceDecimalPrecision": 1,
-  "timeDependenceDecimalOffset": 2,
-  "timeDependenceJudgments": [],
-  "randomizeBadCutDisplays": true,
-  "randomizeMissDisplays": true
+  "accuracyJudgments": [
+    {
+      "threshold": 15,
+      "text": "<color=#E34751><size=270%>15</size></color>"
+    },
+    {
+      "threshold": 14,
+      "text": "<color=#E34751><size=260%>14</size></color>"
+    },
+    {
+      "threshold": 13,
+      "text": "<color=#E34751><size=250%>13</size></color>"
+    },
+    {
+      "threshold": 12,
+      "text": "<color=#F6F5F4><size=220%>12</size></color>"
+    },
+    {
+      "threshold": 11,
+      "text": "<color=#F6F5F4><size=220%>11</size></color>"
+    },
+    {
+      "threshold": 10,
+      "text": "<color=#F6F5F4><size=230%>9</size></color>"
+    },
+    {
+      "threshold": 9,
+      "text": "<color=#F6F5F4><size=230%>9</size></color>"
+    },
+    {
+      "threshold": 8,
+      "text": "<color=#F4EBD8><size=230%>8</size></color>"
+    },
+    {
+      "threshold": 7,
+      "text": "<color=#F2E2BD><size=230%>7</size></color>"
+    },
+    {
+      "threshold": 6,
+      "text": "<color=#F1D9A4><size=230%>6</size></color>"
+    },
+    {
+      "threshold": 5,
+      "text": "<color=#EFD08A><size=230%>5</size></color>"
+    },
+    {
+      "threshold": 4,
+      "text": "<color=#EDC975><size=230%>4</size></color>"
+    },
+    {
+      "threshold": 3,
+      "text": "<color=#ECC260><size=240%>3</size></color>"
+    },
+    {
+      "threshold": 2,
+      "text": "<color=#EABB4B><size=250%>2</size></color>"
+    },
+    {
+      "threshold": 1,
+      "text": "<color=#E9B436><size=270%>1</size></color>"
+    },
+    {
+      "threshold": 0,
+      "text": "<color=#E5A50A><size=270%>0</size></color>"
+    }
+  ]
 }

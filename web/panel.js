@@ -84,12 +84,21 @@ function render() {
   for (const b of document.querySelectorAll("#testModes button")) b.classList.toggle("on", b.dataset.test === test.mode);
   $("#testSim").style.display = test.sim ? "" : "none";
   $("#testState").textContent = test.mode ? `ON since ${new Date(test.since).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "off";
+  // what the scripted match is played with: made-up teams, or a bracket / pool of the followed tournament
+  const froms = [["", "made-up teams and scores"], ...(test.brackets ?? []).map((b) => [`bracket:${b.id}`, `bracket: ${b.name}`]), ...(test.pools ?? []).map((p) => [`pool:${p.id}`, `pool: ${p.name}`])];
+  $("#testFromRow").style.display = froms.length > 1 ? "" : "none";
+  if (document.activeElement?.id !== "testFrom") {
+    const want = test.mode === "rehearsal" ? test.from ?? "" : $("#testFrom").value;
+    $("#testFrom").innerHTML = froms.map(([v, name]) => `<option value="${esc(v)}" ${v === want ? "selected" : ""}>${esc(name)}</option>`).join("");
+  }
+  $("#testError").style.display = test.error ? "" : "none";
+  $("#testError").textContent = test.error ? `Could not start it: ${test.error}` : "";
   const rh = test.mode === "rehearsal" ? S.source.panel?.rehearsal : null;
   $("#testRun").style.display = rh ? "" : "none";
   if (rh) {
     $("#rhAuto").classList.toggle("on", rh.auto);
     $("#rhSolo").classList.toggle("on", rh.solo);
-    $("#rhStatus").textContent = `${rh.step}${S.live ? ` · ${S.live.a.name} ${S.live.a.points}–${S.live.b.points} ${S.live.b.name}` : ""}`;
+    $("#rhStatus").textContent = `${rh.about ? `${rh.about} · ` : ""}${rh.step}${S.live ? ` · ${S.live.a.name} ${S.live.a.points}–${S.live.b.points} ${S.live.b.name}` : ""}`;
     if (document.activeElement?.id !== "rhSpeed") $("#rhSpeed").value = rh.songSeconds;
   }
   $("#bscsCard").style.display = S.source.name === "bscompstats" && !test.mode ? "" : "none";
@@ -254,6 +263,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 
 // Test mode puts a made-up match on stream: asked once more.
 const confirmTest = () => confirm(`Turn test mode on?\n\nThe overlay (and the stream, if OBS is showing it) will show a made-up match with fake players instead of the real one. "Off" puts the real one back.`);
+// another bracket or pool while the scripted match is on: it starts over with that one
+$("#testFrom").addEventListener("change", (e) => { if (document.body.classList.contains("testing") && S.test?.mode === "rehearsal") send("testMode", { mode: "rehearsal", from: e.target.value }); });
 $("#rhSpeed").addEventListener("change", (e) => send("source", { control: "speed", value: Number(e.target.value) }));
 $("#brbBtns").innerHTML = [1, 3, 5, 10, 15].map((n) => `<button data-brb="${n}">Back in ${n} min</button>`).join("");
 document.addEventListener("click", (e) => {
@@ -269,7 +280,7 @@ document.addEventListener("click", (e) => {
   if (t.dataset.rh) send("source", { control: t.dataset.rh });
   if (t.dataset.test !== undefined && t.closest("#testModes")) {
     if (t.dataset.test && !confirmTest()) return;
-    send("testMode", { mode: t.dataset.test });
+    send("testMode", { mode: t.dataset.test, ...(t.dataset.test === "rehearsal" ? { from: $("#testFrom").value } : {}) });
   }
   if (t.dataset.brb) send("brb", { minutes: Number(t.dataset.brb) });
   if (t.id === "upSet") send("upNext", { a: $("#upA").value, b: $("#upB").value, text: $("#upText").value });

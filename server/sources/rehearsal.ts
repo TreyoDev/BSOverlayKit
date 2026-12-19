@@ -33,6 +33,24 @@ const avatar = (name: string, color: string) => `data:image/svg+xml,${encodeURIC
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="${color}"/>` +
   `<text x="48" y="64" font-family="sans-serif" font-size="52" font-weight="700" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="1.5">${name[0]}</text></svg>`)}`;
 
+/**
+ * Real data to play the scripted match with, from the site (GET /api/v1/tournaments/:slug/rehearsal): a pool's maps,
+ * the tournament's teams and players, its match format and scoring, who meets whom (a bracket's slots), and each
+ * player's best known run on each map. Nothing is made on the site: the match exists only here.
+ */
+export interface Seed {
+  tournament: { name: string; slug: string };
+  bracket: { id: string; name: string } | null;
+  pool: { id: string; name: string; maps: Match["pool"]["maps"] };
+  format: Match["format"];
+  scoring: { mode: string; curve: { padding: number; slope: number; perfectPoints: number } };
+  teams: Team[];
+  pairings: { name: string; a: string; b: string }[];
+  runs: Record<string, Record<string, { accuracy: number; replay: string | null; source: string }>>;
+  /** The bracket as the site sends it (GET /brackets/:id), shown as it stands on the Bracket scene. */
+  bracketRaw?: unknown;
+}
+
 interface Playing { startedAt: number; until: number; target: Map<string, number>; timer: ReturnType<typeof setInterval> }
 
 /** The stand-in site: the API the overlay reads (as `fetch`), and a match that is played step by step. */
@@ -52,8 +70,31 @@ export class RehearsalSite {
   solo = false;
   step = "";
   onChange: () => void = () => {};
+  readonly seed: Seed | null;
+  #curve = CURVE;
+  #points = true;
+  #format: Match["format"] = { playersPerMap: 2, tiebreaker: "DESIGNATED", pickBanSequence: SEQUENCE };
+  #title = "Rehearsal (test mode)";
 
-  constructor(maps: MapData[], private rand: () => number = Math.random) {
+  constructor(maps: MapData[], private rand: () => number = Math.random, seed: Seed | null = null) {
+    this.seed = seed && seed.teams.length >= 2 && seed.pool.maps.length >= 2 ? seed : null;
+    if (this.seed) {
+      const s = this.seed;
+      this.#pool = s.pool.maps;
+      this.#teams = s.teams;
+      this.#curve = s.scoring.curve ?? CURVE;
+      this.#points = s.scoring.mode === "MATCH_POINTS";
+      this.#title = `${s.tournament.name} · rehearsal`;
+      // as many picks and bans as the pool has maps for (one is kept for the tiebreaker, where there is one)
+      // (the tiebreaker is a map set aside for it, or whichever map nobody picked or banned: LAST_REMAINING)
+      const last = s.format.tiebreaker === "LAST_REMAINING";
+      const tb = s.format.tiebreaker && s.format.tiebreaker !== "NONE" && (last || s.pool.maps.some((m) => m.isTiebreaker));
+      const room = s.pool.maps.filter((m) => !m.isTiebreaker).length - (last ? 1 : 0);
+      this.#format = { ...s.format, playersPerMap: Math.max(1, s.format.playersPerMap || 1), tiebreaker: tb ? s.format.tiebreaker : "NONE",
+        pickBanSequence: (s.format.pickBanSequence?.length ? s.format.pickBanSequence : SEQUENCE).slice(0, room) };
+      this.reset();
+      return;
+    }
     const seven = maps.slice(0, 7);
     while (seven.length < 7) seven.push({ hash: "", name: `Test Song ${seven.length + 1}`, artist: "Nobody", mapper: "Nobody", difficulty: "Expert+", category: "", cover: "", bpm: 180, nps: 0, duration: 120, length: "2:00" } as MapData);
     this.#pool = seven.map((m, i) => ({
@@ -81,12 +122,17 @@ export class RehearsalSite {
   }
   #newMatch() {
     const i = this.#n++;
-    const [a, b] = i % 2 === 0 ? [this.#teams[0], this.#teams[1]] : [this.#teams[2], this.#teams[3]];
+    const pairs = this.seed?.pairings ?? [];
+    const pair = pairs.length ? pairs[i % pairs.length] : null;
+    const team = (id: string) => this.#teams.find((t) => t.id === id);
+    const [a, b] = pair && team(pair.a) && team(pair.b) ? [team(pair.a)!, team(pair.b)!]
+      : i % 2 === 0 || this.#teams.length < 4 ? [this.#teams[0], this.#teams[1]] : [this.#teams[2], this.#teams[3]];
+    const round = pairs.length ? Math.floor(i / pairs.length) : Math.floor(i / 2);
     this.#matches.push({
-      id: `rm${i + 1}`, name: ["Semifinal 1", "Semifinal 2"][i % 2] + (i > 1 ? ` (${Math.floor(i / 2) + 1})` : ""), state: "PICKBAN",
-      scoring: { mode: "MATCH_POINTS", curve: CURVE }, taMode: true, ta: null,
-      tournament: { name: "Rehearsal (test mode)", slug: SLUG },
-      format: { playersPerMap: 2, tiebreaker: "DESIGNATED", pickBanSequence: SEQUENCE },
+      id: `rm${i + 1}`, name: (pair ? pair.name : ["Semifinal 1", "Semifinal 2"][i % 2]) + (round > 0 ? ` (${round + 1})` : ""), state: "PICKBAN",
+      scoring: { mode: this.#points ? "MATCH_POINTS" : "ACCURACY", curve: this.#curve }, taMode: true, ta: null,
+      tournament: { name: this.#title, slug: SLUG },
+      format: this.#format,
       teamA: a, teamB: b, coinFlipWinnerId: a.id, winnerId: null,
       pool: { maps: this.#pool }, actions: [], pending: null, plannedMaps: [], scoreboard: { a: 0, b: 0 },
     });
@@ -98,7 +144,7 @@ export class RehearsalSite {
     m.pending = s && m.state !== "COMPLETE"
       ? { seq: m.actions.length, type: s.action, teamId: s.actor === "COIN_WINNER" ? m.teamA.id : m.teamB.id, waitingForPoolMapId: null } : null;
   }
-  #need(m: Match) { return Math.floor((m.format.pickBanSequence.filter((s) => s.action === "PICK").length + 1) / 2) + 1; }
+  #need(m: Match) { return Math.floor(m.plannedMaps.length / 2) + 1; }
   #open(m: Match): PlannedMap | null { return m.plannedMaps.find((p) => !p.scoresClosed) ?? null; }
 
   /** One step on: a ban or pick, then for each map lineups, loading, ready, the song, its scores, closing it. */
@@ -109,6 +155,7 @@ export class RehearsalSite {
     if (m.pending) {
       const free = this.#pool.filter((p) => !p.isTiebreaker && !m.actions.some((a) => a.poolMapId === p.poolMapId));
       const map = free[Math.floor(this.rand() * free.length)];
+      if (!map) { m.pending = null; m.state = "PLAYING"; this.#plan(m); return this.#changed("the pool has no map left to choose: on to the maps"); }
       m.actions.push({ seq: m.pending.seq, type: m.pending.type, teamId: m.pending.teamId, poolMapId: map.poolMapId });
       const who = m.pending.teamId === m.teamA.id ? m.teamA.name : m.teamB.name;
       const verb = m.pending.type === "BAN" ? "bans" : "picks";
@@ -134,16 +181,24 @@ export class RehearsalSite {
   /** The picked maps in playing order, then the tiebreaker (as the site plans them once the picks are in). */
   #plan(m: Match) {
     const picks = m.actions.filter((a) => a.type === "PICK");
-    const tb = this.#pool.find((p) => p.isTiebreaker)!;
+    const tb = m.format.tiebreaker === "NONE" ? undefined
+      : m.format.tiebreaker === "LAST_REMAINING" ? this.#pool.find((p) => !m.actions.some((a) => a.poolMapId === p.poolMapId))
+      : this.#pool.find((p) => p.isTiebreaker);
     const blank = (order: number, map: Match["pool"]["maps"][number], by: string | null): PlannedMap => ({
-      order, poolMapId: map.poolMapId, matchMapId: `${m.id}-m${order}`, isTiebreaker: map.isTiebreaker, pickedByTeamId: by, map,
+      order, poolMapId: map.poolMapId, matchMapId: `${m.id}-m${order}`, isTiebreaker: map === tb, pickedByTeamId: by, map,
       lineups: {}, scores: { [m.teamA.id]: [], [m.teamB.id]: [] }, goes: {}, scoresClosed: false, result: { winnerId: null, decided: false }, start: null,
     });
-    m.plannedMaps = [...picks.map((a, i) => blank(i + 1, this.#pool.find((p) => p.poolMapId === a.poolMapId)!, a.teamId)), blank(picks.length + 1, tb, null)];
+    m.plannedMaps = [...picks.map((a, i) => blank(i + 1, this.#pool.find((p) => p.poolMapId === a.poolMapId)!, a.teamId)), ...(tb ? [blank(picks.length + 1, tb, null)] : [])];
   }
   #lineups(m: Match, pm: PlannedMap) {
-    const two = (t: Team, n: number) => [0, 1].map((i) => t.players[(pm.order - 1 + i) % t.players.length].id).slice(0, n);
-    pm.lineups = { [m.teamA.id]: two(m.teamA, 2), [m.teamB.id]: two(m.teamB, this.solo ? 1 : 2) };
+    const per = m.format.playersPerMap;
+    // a different pairing each map, everyone getting a turn; with real runs known, whoever has one on this map first
+    const field = (t: Team, n: number) => {
+      const turn = t.players.map((_, i) => t.players[(pm.order - 1 + i) % t.players.length]);
+      const known = this.seed?.runs[pm.poolMapId] ?? {};
+      return [...turn.filter((p) => known[p.id]), ...turn.filter((p) => !known[p.id])].slice(0, Math.min(n, t.players.length)).map((p) => p.id);
+    };
+    pm.lineups = { [m.teamA.id]: field(m.teamA, per), [m.teamB.id]: field(m.teamB, this.solo ? Math.max(1, per - 1) : per) };
   }
   #ids(m: Match, pm: PlannedMap) { return [...(pm.lineups[m.teamA.id] ?? []), ...(pm.lineups[m.teamB.id] ?? [])]; }
   #status(m: Match, pm: PlannedMap, phase: string, state: string, startedAt?: number) {
@@ -152,7 +207,9 @@ export class RehearsalSite {
 
   #startSong(m: Match, pm: PlannedMap, targets?: Map<string, number>) {
     const startedAt = Date.now();
-    const target = targets ?? new Map(this.#ids(m, pm).map((id) => [id, 0.9 + this.rand() * 0.075]));
+    // each player's own accuracy on this map where the site knows a run of theirs, else a made-up one
+    const known = this.seed?.runs[pm.poolMapId] ?? {};
+    const target = targets ?? new Map(this.#ids(m, pm).map((id) => [id, known[id]?.accuracy > 0 && known[id].accuracy <= 1 ? known[id].accuracy : 0.9 + this.rand() * 0.075]));
     pm.start = { ...pm.start, playRequestedAt: new Date().toISOString(), status: this.#status(m, pm, "playing", "playing", startedAt) };
     const tick = () => {
       const p = this.#playing;
@@ -192,7 +249,7 @@ export class RehearsalSite {
     const runsOf = (t: Team): Run[] => (pm.lineups[t.id] ?? []).map((playerId) => {
       const accuracy = p.target.get(playerId) ?? 0.9;
       return { playerId, playerName: t.players.find((x) => x.id === playerId)?.name ?? "?", score: Math.round(accuracy * 1_000_000), accuracy, failed: false,
-        points: curvePoints(accuracy, pm.map.perfectAcc ?? null, CURVE) };
+        points: this.#points ? curvePoints(accuracy, pm.map.perfectAcc ?? null, this.#curve) : null };
     });
     for (const t of [m.teamA, m.teamB]) {
       const runs = runsOf(t);
@@ -205,8 +262,12 @@ export class RehearsalSite {
   }
   #figures(runs: Run[]) {
     const accs = runs.map((r) => r.accuracy ?? 0);
-    const mean = accs.length ? accs.reduce((t, a) => t + rawCurve(a, CURVE), 0) / accs.length : 0;
-    return { accEquivalent: accs.length ? accuracyForRaw(mean, CURVE) : null, points: runs.length ? runs.reduce((t, r) => t + (r.points ?? 0), 0) / runs.length : null, key: mean };
+    if (!this.#points) {      // on accuracy: the plain mean decides
+      const plain = accs.length ? accs.reduce((t, a) => t + a, 0) / accs.length : 0;
+      return { accEquivalent: accs.length ? plain : null, points: null, key: plain };
+    }
+    const mean = accs.length ? accs.reduce((t, a) => t + rawCurve(a, this.#curve), 0) / accs.length : 0;
+    return { accEquivalent: accs.length ? accuracyForRaw(mean, this.#curve) : null, points: runs.length ? runs.reduce((t, r) => t + (r.points ?? 0), 0) / runs.length : null, key: mean };
   }
   /**
    * What counts, as the site works it out. One go each: that go. After a replay each player's best run counts
@@ -295,9 +356,10 @@ export class RehearsalSite {
     const path = url.pathname.replace(/^\/api\/v1/, "");
     const json = (body: unknown, status = 200) => Promise.resolve(Response.json(body, { status }));
     if (path === "/me") return json({ key: { id: "rehearsal" } });
-    if (path === "/tournaments") return json({ tournaments: [{ slug: SLUG, name: "Rehearsal (test mode)" }] });
+    if (path === "/tournaments") return json({ tournaments: [{ slug: SLUG, name: this.#title }] });
+    if (this.seed?.bracket && this.seed.bracketRaw && path === `/brackets/${this.seed.bracket.id}`) return json({ bracket: this.seed.bracketRaw });
     if (path === `/tournaments/${SLUG}`) {
-      return json({ tournament: { name: "Rehearsal (test mode)", slug: SLUG }, teams: this.#teams, brackets: [],
+      return json({ tournament: { name: this.#title, slug: SLUG }, teams: this.#teams, brackets: this.seed?.bracket && this.seed.bracketRaw ? [this.seed.bracket] : [],
         matches: this.#matches.map((m) => ({ id: m.id, name: `${m.name}: ${m.teamA.name} vs ${m.teamB.name}`, state: m.state, teamA: { name: m.teamA.name }, teamB: { name: m.teamB.name } })) });
     }
     const ev = /^\/matches\/([^/]+)\/events$/.exec(path);
@@ -321,12 +383,33 @@ export class RehearsalSite {
     return json({ error: "Not part of the rehearsal." }, 404);
   };
 
-  /** Who is in the song right now, by video hole (a1, a2, b1, b2), and when it started; null between songs. */
-  inSong(): { startedAt: number; holes: string[] } | null {
+  /**
+   * Who is in the song right now, by video hole (a1, a2, b1, b2), when it started, and the replay to put in each
+   * box (null: none known, the caller picks any). With real data: the player's own replay of this map; else another
+   * tournament player's replay of it (the right map, the wrong hands); else one of the player's own showcase replays.
+   */
+  inSong(): { startedAt: number; holes: string[]; replays: (string | null)[] } | null {
     const m = this.match, pm = this.#open(m);
     if (!this.#playing || !pm) return null;
-    const holes = [...(pm.lineups[m.teamA.id] ?? []).map((_, i) => `a${i + 1}`), ...(pm.lineups[m.teamB.id] ?? []).map((_, i) => `b${i + 1}`)];
-    return { startedAt: this.#playing.startedAt, holes };
+    const a = pm.lineups[m.teamA.id] ?? [], b = pm.lineups[m.teamB.id] ?? [];
+    const known = this.seed?.runs[pm.poolMapId] ?? {};
+    const spare = Object.entries(known).filter(([id, r]) => r.replay && ![...a, ...b].includes(id)).map(([, r]) => r.replay!);
+    const showcase = (id: string) => [m.teamA, m.teamB].flatMap((t) => t.players).find((p) => p.id === id)?.replays?.[0] ?? null;
+    const used = new Set<string>();
+    const replays = [...a, ...b].map((id) => {
+      const pick = known[id]?.replay ?? spare.find((r) => !used.has(r)) ?? showcase(id);
+      if (pick) used.add(pick);
+      return pick ?? null;
+    });
+    return { startedAt: this.#playing.startedAt, holes: [...a.map((_, i) => `a${i + 1}`), ...b.map((_, i) => `b${i + 1}`)], replays };
+  }
+  /** For the panel: what the match is played with, and how much of it is real. */
+  about(): string {
+    const s = this.seed;
+    if (!s) return "made-up teams and scores";
+    const players = s.teams.flatMap((t) => t.players.map((p) => p.id));
+    const own = Object.values(s.runs).reduce((n, of) => n + Object.entries(of).filter(([id, r]) => players.includes(id) && r.replay).length, 0);
+    return `${s.bracket ? `${s.bracket.name}, ` : ""}pool "${s.pool.name}" · ${s.teams.length} teams · ${own} of the players' own replays of these maps`;
   }
 }
 
@@ -338,14 +421,14 @@ export class RehearsalSource implements DataSource {
   readonly name = "rehearsal";
   readonly site: RehearsalSite;
   #inner: BscsSource;
-  #videos: (n: number) => string[];
+  #videos: (wanted: (string | null)[]) => string[];
   #feeds: { key: number; feeds: Record<string, string> } | null = null;
   #emit: (d: OverlayData) => void = () => {};
   #last: OverlayData | null = null;
   #following = "";
 
-  constructor(maps: MapData[], videos: (n: number) => string[] = () => []) {
-    this.site = new RehearsalSite(maps);
+  constructor(maps: MapData[], videos: (wanted: (string | null)[]) => string[] = () => [], seed: Seed | null = null) {
+    this.site = new RehearsalSite(maps, Math.random, seed);
     this.#videos = videos;
     this.#following = this.site.match.id;
     this.#inner = new BscsSource({ url: this.site.url, tournament: SLUG, match: this.#following, fetch: this.site.fetch }, "rehearsal");
@@ -360,7 +443,7 @@ export class RehearsalSource implements DataSource {
     const song = this.site.inSong();
     if (!song) { this.#feeds = null; return this.#emit(d); }
     if (this.#feeds?.key !== song.startedAt) {
-      const urls = this.#videos(song.holes.length);
+      const urls = this.#videos(song.replays);
       this.#feeds = { key: song.startedAt, feeds: Object.fromEntries(song.holes.map((h, i) => [h, urls[i]]).filter(([, u]) => u)) };
     }
     this.#emit({ ...d, feeds: { ...(d.feeds ?? {}), ...this.#feeds.feeds }, feedsStartAt: song.startedAt });
@@ -375,7 +458,7 @@ export class RehearsalSource implements DataSource {
   control(action: string, args: Record<string, unknown>) { this.site.control(action, args); }
   status() {
     const s = this.site;
-    return `TEST MODE · scripted match · ${s.step}${s.auto ? " · auto" : ""} · songs ${s.songSeconds} s${s.solo ? " · 2 v 1" : ""}`;
+    return `TEST MODE · scripted match${s.seed ? ` (${s.seed.tournament.name})` : ""} · ${s.step}${s.auto ? " · auto" : ""} · songs ${s.songSeconds} s${s.solo ? " · 2 v 1" : ""}`;
   }
-  panel() { return { ...this.#inner.panel(), tournaments: [], rehearsal: { step: this.site.step, auto: this.site.auto, songSeconds: this.site.songSeconds, solo: this.site.solo, state: this.site.match.state } }; }
+  panel() { return { ...this.#inner.panel(), tournaments: [], rehearsal: { about: this.site.about(), real: !!this.site.seed, step: this.site.step, auto: this.site.auto, songSeconds: this.site.songSeconds, solo: this.site.solo, state: this.site.match.state } }; }
 }

@@ -140,6 +140,9 @@
         <button data-test="rehearsal" title="A made-up match with fake players, fed through the overlay exactly as a real TournamentAssistant match is">Scripted match</button>
         <button data-test="sim" id="testSim" title="The designers' simulator: a best of five with live scores">Simulator</button>
       </div>
+      <label id="testFromRow" style="display:none;margin:6px 0 0" title="What the scripted match is played with. A bracket or pool of the tournament this overlay follows: its real teams, players, maps, format and scoring, each player's own accuracy on a map where the site knows a run of theirs, and their own BeatLeader replay of it in their box (else someone else's replay of that map, else one of their showcase replays). Nothing is made on the site.">Scripted match with
+        <select id="testFrom"></select></label>
+      <div class="hint" id="testError" style="display:none;color:#ff9b9b"></div>
       <div id="testRun" style="display:none">
         <div class="btns">
           <button data-rh="next" title="One step: a ban or pick, then for each map lineups, loading, ready, the song, its scores, closing it">Next step ▶</button>

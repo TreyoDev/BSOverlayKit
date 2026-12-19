@@ -166,7 +166,20 @@ export class BscsSource implements DataSource {
   status() { return `BSCompStats · ${this.#status}`; }
 
   /** The panel: which matches exist, and which one is followed. */
-  panel() { return { following: this.#matchId, auto: this.#auto, matches: this.#matches, tournament: this.#tournament, tournaments: this.#tournaments }; }
+  panel() { return { following: this.#matchId, auto: this.#auto, matches: this.#matches, tournament: this.#tournament, tournaments: this.#tournaments, brackets: this.#brackets, pools: this.#pools }; }
+  #brackets: { id: string; name: string }[] = [];
+  #pools: { id: string; name: string }[] = [];
+  /**
+   * What test mode plays a scripted match with, from the followed tournament: `from` is "bracket:<id>" or "pool:<id>"
+   * (see the site's GET /tournaments/:slug/rehearsal). Read-only; throws with the site's words when it will not say.
+   */
+  async rehearsal(from: string): Promise<Record<string, unknown>> {
+    if (!this.#key || !this.#tournament) throw new Error("no tournament is followed");
+    const [kind, id] = from.split(":");
+    const seed = await this.#api(`/tournaments/${encodeURIComponent(this.#tournament)}/rehearsal?${kind === "pool" ? "pool" : "bracket"}=${encodeURIComponent(id ?? "")}`);
+    const bracketRaw = seed.bracket?.id ? (await this.#api(`/brackets/${seed.bracket.id}`).catch(() => null))?.bracket : undefined;
+    return { ...seed, bracketRaw };
+  }
 
   // ---------------------------------------------------------------- signing in with a site account
   // The site sends a visitor back to this overlay with a code; this overlay trades the code for who they are, with
@@ -247,6 +260,8 @@ export class BscsSource implements DataSource {
       const t = await this.#api(`/tournaments/${encodeURIComponent(asked)}`);
       if (asked !== this.#tournament) return;                 // the panel switched tournament while this was on its way
       this.#teams = (t.teams ?? []).map((team: Team) => this.#teamInfo(team));
+      this.#brackets = (t.brackets ?? []).map((b: any) => ({ id: b.id, name: b.name }));
+      this.#pools = (t.pools ?? []).map((p: any) => ({ id: p.id, name: p.name }));
       this.#matches = (t.matches ?? []).map((m: any) => ({ id: m.id, label: `${m.name || `${m.teamA?.name} vs ${m.teamB?.name}`}`, state: m.state }));
       // nothing picked in the panel: follow the newest match that isn't finished
       // (and one that was deleted while it was followed is let go: its stream can stay open, showing it forever)

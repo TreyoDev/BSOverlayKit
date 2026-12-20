@@ -557,6 +557,9 @@ function replayMsg() {
     id: it.id, url: viewerUrl(it.ref, { masterVolume: 0 }, false), startAt: c.startAt, pausedAt: c.pausedAt, duration: c.duration,
     switchedAt: c.switchedAt, info: shownInfo(it), next: next && next !== it ? shownInfo(next) : null, index: i + 1, count: show.playlist.items.length,
     mode: show.playlist.mode, team: it.team ?? "",
+    // the replay after this one: a spare viewer loads it meanwhile, so it is in when its turn comes (a replay was
+    // only asked for when it became current: the "up next" card sat over an empty box until it had loaded)
+    nextUrl: next && next !== it ? viewerUrl(next.ref, { masterVolume: 0 }, false) : "",
   };
 }
 // the playlist's clock; the client shows/hides the "up next" card from the same numbers

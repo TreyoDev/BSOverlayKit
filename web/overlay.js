@@ -297,6 +297,8 @@ function feedSrc(id, st) {
   if (name === "main" && st.replay?.url) {
     return { src: st.replay.url, clock: { startAt: st.replay.startAt, pausedAt: st.replay.pausedAt }, replayId: st.replay.id };
   }
+  // the playlist's next replay: no hole of its own, a spare viewer holds it loaded and paused until it is current
+  if (name === "next" && st.replay?.nextUrl && st.replay.nextUrl !== st.replay.url) return { src: st.replay.nextUrl, clock: null, replayId: null };
   return { src: "", clock: null, replayId: null };
 }
 
@@ -378,6 +380,7 @@ const LIVE_LINGER_MS = 6000;
 let lingerTimer;
 function updateFeeds(st) {
   const ids = new Set(Object.values(scenes).flatMap((s) => s.feeds.map((f) => f.id)));
+  if (ids.has("feed:main")) ids.add("feed:next");
   wanted = {};
   for (const id of ids) {
     const w = feedSrc(id, st);
@@ -436,12 +439,13 @@ function assignViewers() {
     load(f, w.link);
   };
   const need = [...visible.keys()];
+  const rank = (id) => (id === "feed:next" ? 2 : id === "feed:main" ? 1 : 0);
   // A live match keeps one viewer more: its players' viewers must already be connected and waiting when the song
   // starts, while the playlist's replay still plays on Getting Ready.
   const poolMax = POOL + (Object.values(wanted).some((w) => w.link?.taLive) ? 1 : 0);
   // what other scenes will show: a match's players first, the playlist's paused replay last
   const later = Object.keys(wanted).filter((id) => wanted[id].link && !visible.has(id))
-    .sort((x, y) => (x === "feed:main") - (y === "feed:main"));
+    .sort((x, y) => rank(x) - rank(y));
   // 1. viewers already on a visible hole with the right replay stay; 2. a viewer that has the replay moves to it
   for (const id of need) {
     const f = pool.find((x) => !taken.has(x) && x.hole === id && x.link === linkKey(wanted[id].link))
@@ -537,7 +541,7 @@ function syncToClock(f) {
 setInterval(() => {
   for (const f of pool) {
     if (!f.alive) continue;
-    if (f.want && !f.v && performance.now() - f.loadSentAt > 20_000) sendLoad(f);   // a load that never answered
+    if (f.want && !f.v && performance.now() - f.loadSentAt > 8_000) { plog(`${fname(f)}: its load did not answer in 8 s, asked again`); sendLoad(f); }   // a load that never answered
     // Three levels go to each viewer. Its whole output fades in and out as its hole comes on stream and leaves it
     // (masterVolume). The MUSIC has the panel mixer's level on top: the music slider times the level of the scene
     // that is on (songVolume). The HITSOUNDS have their own slider, times the same scene level (hitsoundVolume): a

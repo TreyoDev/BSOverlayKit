@@ -1024,8 +1024,9 @@ Deno.serve({ port: PORT, hostname: HOST }, async (req, info) => {
       if (typeof e.data !== "string" || e.data.length > 2000) return;
       try {
         const m = JSON.parse(e.data);
-        // what the page saw of its replay viewers (a keyed or signed-in page only; at most 30 lines in 10 s)
-        if (m?.type === "log" && known && typeof m.text === "string") {
+        // what the page saw of its replay viewers (any page: OBS's is often opened without the key; at most 30
+        // lines in 10 s from each)
+        if (m?.type === "log" && typeof m.text === "string") {
           const t = Date.now();
           if (t - logWindow > 10_000) { logWindow = t; logCount = 0; }
           if (++logCount <= 30) say(`page ${pageNo}: ${m.text.replace(/[\r\n]+/g, " ").slice(0, 300)}`);

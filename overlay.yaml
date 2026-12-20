@@ -13,7 +13,10 @@ hsv: msu/MSU-HSV.json
 # How far behind the players their live replays are shown during a TA match. This is the buffer: replay data that
 # arrives late (a busy game, wifi on a Quest) is ridden out instead of freezing the picture and cutting the music.
 # Lower = closer to live, more freezes. The four players are on the same beat whatever this is.
-liveDelay: 2500ms
+# 5 s since 2026-12-19: at 2.5 s one player's data came too late and their box froze four times a second for whole
+# songs. Everyone is shown the same 5 s behind (the players stay in step: that is what the VOD is compared by). The
+# server's log says how far ahead of the picture each viewer's data was when it ran dry ("data … ahead").
+liveDelay: 5000ms
 
 # Scenes, in the order the panel shows them. svg: is the file in design/ without .svg.
 scenes:
@@ -67,11 +70,11 @@ automation:
   # players are actually playing (not the organiser's start request, not "loading")
   - { on: mapStart, scene: match, when: "starting, intermission, brb, casters, picks, bracket, final" }
   - { on: mapStart, scene: match, when: "ready", fade: 200ms }   # Getting Ready: a quick cut the moment they play
-  # The song is over (everyone finished, or the map closed): straight to Picks & Bans. "3s" is liveDelay (2.5 s: the
+  # The song is over (everyone finished, or the map closed): straight to Picks & Bans. "5.5s" is liveDelay (5 s: the
   # replays on screen are that far behind the players, so the last notes are still being shown) plus half a second.
   # Change the two together. The video boxes keep their last frame until the scene has changed.
-  - { on: songEnd, scene: picks, after: 3s, when: "match" }
-  - { on: mapEnd, scene: picks, after: 3s, when: "match" }
+  - { on: songEnd, scene: picks, after: 5500ms, when: "match" }
+  - { on: mapEnd, scene: picks, after: 5500ms, when: "match" }
   # the match is decided (the site completed it, or one side has the maps it needs): Picks & Bans shows the winner
   # and the final score for a few seconds, then Final.
   - { on: matchEnd, scene: final, after: 12s, when: "match, picks, ready" }

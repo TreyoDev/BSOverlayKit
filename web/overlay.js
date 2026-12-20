@@ -651,7 +651,7 @@ window.addEventListener("message", (e) => {
     // a live viewer that was playing and ran out of replay data freezes its picture (and cuts its music) until more
     // arrives: counted, for the &debug corner. Many of these = raise liveDelay in overlay.yaml
     if (f.live?.status === "watching" && e.data.status === "buffering") liveFreezes++;
-    if (f.live?.status !== e.data.status || f.live?.streamId !== e.data.streamId) plog(`${fname(f)}: live ${f.live?.status ?? "none"} -> ${e.data.status}${e.data.streamId != null ? ` · stream ${e.data.streamId}` : ""}${f.shown ? "" : " · hidden"} · scene ${active}`);
+    if (f.live?.status !== e.data.status || f.live?.streamId !== e.data.streamId) plog(`${fname(f)}: live ${f.live?.status ?? "none"} -> ${e.data.status}${e.data.streamId != null ? ` · stream ${e.data.streamId}` : ""}${f.shown ? "" : " · hidden"} · scene ${active}${Number.isFinite(Number(e.data.latestSongTime)) && Number.isFinite(Number(e.data.songTime)) ? ` · data ${(Number(e.data.latestSongTime) - Number(e.data.songTime)).toFixed(2)} s ahead of the picture, shown ${Math.round(Number(e.data.delayMs) || 0)} ms behind the player` : ""}`);
     f.live = e.data;
     f.el.classList.toggle("ready", liveReady(f));
     if (MULTI) sendTiles();

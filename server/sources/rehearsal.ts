@@ -38,6 +38,11 @@ const avatar = (name: string, color: string) => `data:image/svg+xml,${encodeURIC
  * the tournament's teams and players, its match format and scoring, who meets whom (a bracket's slots), and each
  * player's best known run on each map. Nothing is made on the site: the match exists only here.
  */
+/** Which replay goes in which video box for the map being played, and when its song started (null: not yet). */
+export interface Boxes { key: string; startedAt: number | null; holes: string[]; replays: (string | null)[] }
+const CLOSE_AFTER_MS = 2_000, KEEP_BOXES_MS = 6_000;
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+
 export interface Seed {
   tournament: { name: string; slug: string };
   bracket: { id: string; name: string } | null;
@@ -65,7 +70,11 @@ export class RehearsalSite {
   #n = 0;
   auto = false;
   /** How long a song lasts here, in seconds. */
+  /** How long a song lasts, in seconds; 0 = the whole map (the default with real data: the replays are the point). */
   songSeconds = 20;
+  #closeTimer?: ReturnType<typeof setTimeout>;
+  /** The boxes of the map just closed, kept a few seconds: the replays stay on until the scene has changed. */
+  #kept: { until: number; boxes: Boxes } | null = null;
   /** One side fields a single player on the maps from now on. */
   solo = false;
   step = "";
@@ -92,6 +101,7 @@ export class RehearsalSite {
       const room = s.pool.maps.filter((m) => !m.isTiebreaker).length - (last ? 1 : 0);
       this.#format = { ...s.format, playersPerMap: Math.max(1, s.format.playersPerMap || 1), tiebreaker: tb ? s.format.tiebreaker : "NONE",
         pickBanSequence: (s.format.pickBanSequence?.length ? s.format.pickBanSequence : SEQUENCE).slice(0, room) };
+      this.songSeconds = 0;
       this.reset();
       return;
     }
@@ -171,12 +181,7 @@ export class RehearsalSite {
     if (phase === "loading") { pm.start.status = this.#status(m, pm, "ready", "ready"); return this.#changed("everyone has the map"); }
     if (phase === "ready") return this.#startSong(m, pm);
     // finished: the scores are on the map; close it
-    pm.scoresClosed = true;
-    const w = pm.result.winnerId;
-    if (w === m.teamA.id) m.scoreboard.a++; else if (w === m.teamB.id) m.scoreboard.b++;
-    const need = this.#need(m);
-    if (m.scoreboard.a >= need || m.scoreboard.b >= need || !this.#open(m)) return this.complete();
-    this.#changed(`map ${pm.order} closed: ${m.scoreboard.a}-${m.scoreboard.b}`);
+    this.#close(m, pm);
   }
   /** The picked maps in playing order, then the tiebreaker (as the site plans them once the picks are in). */
   #plan(m: Match) {
@@ -217,8 +222,9 @@ export class RehearsalSite {
       if (Date.now() >= p.until) return this.#finishSong();
       this.#live(m, pm, p, "playing");
     };
-    this.#playing = { startedAt, until: startedAt + this.songSeconds * 1000, target, timer: setInterval(tick, 250) };
-    this.#changed(`playing ${pm.map.name} (${this.songSeconds} s)`);
+    const seconds = this.songSeconds || Math.max(10, pm.map.duration || 120);
+    this.#playing = { startedAt, until: startedAt + seconds * 1000, target, timer: setInterval(tick, 250) };
+    this.#changed(`playing ${pm.map.name} (${this.songSeconds ? `${seconds} s` : `the whole map, ${fmt(seconds)}`})`);
     this.#live(m, pm, this.#playing, "playing");
   }
   /** The numbers TA would send: accuracy wandering towards each player's result, a few misses on the way. */
@@ -258,7 +264,24 @@ export class RehearsalSite {
     this.#score(m, pm);
     pm.start = { ...pm.start, status: { ...this.#status(m, pm, "finished", "finished", p.startedAt),
       players: this.#ids(m, pm).map((playerId) => ({ playerId, state: "finished", score: Math.round((p.target.get(playerId) ?? 0) * 1_000_000), accuracy: p.target.get(playerId) ?? 0 })) } };
+    this.#lastStart = p.startedAt;
     this.#changed(`${pm.map.name} finished: scores in, map still open`);
+    // a clean run closes its own map, as the site's worker does (a moment later here, so "Replay the map" and
+    // "Complete now" can still catch it open): without it Picks & Bans said the map just played was up next
+    clearTimeout(this.#closeTimer);
+    this.#closeTimer = setTimeout(() => { if (this.match === m && this.#open(m) === pm && pm.start?.status?.phase === "finished" && !this.#playing) this.#close(m, pm); }, CLOSE_AFTER_MS);
+  }
+  #lastStart = 0;
+  #close(m: Match, pm: PlannedMap) {
+    clearTimeout(this.#closeTimer);
+    const boxes = this.boxes();
+    if (boxes) { this.#kept = { until: Date.now() + KEEP_BOXES_MS, boxes }; setTimeout(() => this.onChange(), KEEP_BOXES_MS + 100); }
+    pm.scoresClosed = true;
+    const w = pm.result.winnerId;
+    if (w === m.teamA.id) m.scoreboard.a++; else if (w === m.teamB.id) m.scoreboard.b++;
+    const need = this.#need(m);
+    if (m.scoreboard.a >= need || m.scoreboard.b >= need || !this.#open(m)) return this.complete();
+    this.#changed(`map ${pm.order} closed: ${m.scoreboard.a}-${m.scoreboard.b}`);
   }
   #figures(runs: Run[]) {
     const accs = runs.map((r) => r.accuracy ?? 0);
@@ -312,8 +335,21 @@ export class RehearsalSite {
   }
   /** Play the open map again after its scores are in: the first player of each side does better, the second worse. */
   replay() {
-    const m = this.match, pm = this.#open(m);
-    if (!pm || pm.start?.status?.phase !== "finished") return this.#changed("a map is replayed once its scores are in and before it is closed");
+    const m = this.match;
+    let pm = this.#open(m);
+    if (pm?.start?.status?.phase !== "finished" && m.state !== "COMPLETE" && !this.#playing && !pm?.start) {
+      // the map closed itself after its song: reopened first, as an organiser does on the site
+      const last = [...m.plannedMaps].reverse().find((x) => x.scoresClosed && x.start?.status?.phase === "finished");
+      if (last) {
+        last.scoresClosed = false;
+        const w = last.result.winnerId;
+        if (w === m.teamA.id) m.scoreboard.a--; else if (w === m.teamB.id) m.scoreboard.b--;
+        pm = last;
+      }
+    }
+    clearTimeout(this.#closeTimer);
+    this.#kept = null;
+    if (!pm || pm.start?.status?.phase !== "finished") return this.#changed("a map is replayed once its scores are in");
     const targets = new Map<string, number>();
     for (const t of [m.teamA, m.teamB]) (pm.lineups[t.id] ?? []).forEach((id, i) => {
       const was = pm.scores[t.id].find((r) => r.playerId === id)?.accuracy ?? 0.9;
@@ -330,7 +366,7 @@ export class RehearsalSite {
     else if (action === "reopen") this.reopen();
     else if (action === "replay") this.replay();
     else if (action === "solo") { this.solo = args.on === undefined ? !this.solo : !!args.on; this.#changed(this.solo ? "the second side fields one player from the next map on" : "two players a side again"); }
-    else if (action === "speed") { this.songSeconds = Math.max(3, Math.min(600, Number(args.value) || 20)); this.onChange(); }
+    else if (action === "speed") { const v = Number(args.value); this.songSeconds = v === 0 ? 0 : Math.max(3, Math.min(600, v || 20)); this.onChange(); }
     else if (action === "auto") { this.auto = args.on === undefined ? !this.auto : !!args.on; this.#schedule(); this.onChange(); }
   }
   /** Auto-play: each step after a pause long enough to see it (a result stays up as long as on a real match). */
@@ -348,7 +384,7 @@ export class RehearsalSite {
     this.#schedule();
     this.onChange();
   }
-  stop() { this.#stopSong(); clearTimeout(this.#autoTimer); this.auto = false; for (const s of this.#streams) s.send("", null); this.#streams.clear(); }
+  stop() { this.#stopSong(); clearTimeout(this.#autoTimer); clearTimeout(this.#closeTimer); this.auto = false; for (const s of this.#streams) s.send("", null); this.#streams.clear(); }
 
   // ------------------------------------------------------------------ the API the overlay reads
   fetch = (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -388,9 +424,15 @@ export class RehearsalSite {
    * box (null: none known, the caller picks any). With real data: the player's own replay of this map; else another
    * tournament player's replay of it (the right map, the wrong hands); else one of the player's own showcase replays.
    */
-  inSong(): { startedAt: number; holes: string[]; replays: (string | null)[] } | null {
+  inSong(): Boxes | null { return this.#playing ? this.boxes() : null; }
+  /**
+   * The same from the moment the map is loading (startedAt null until the song starts: the viewers fetch the replays
+   * meanwhile, so the boxes are not empty for the first seconds of the song), through the song, and for a few seconds
+   * after the map closed (the boxes keep their replay until the scene has changed, as on a real match).
+   */
+  boxes(): Boxes | null {
     const m = this.match, pm = this.#open(m);
-    if (!this.#playing || !pm) return null;
+    if (!pm?.start) return this.#kept && Date.now() < this.#kept.until ? this.#kept.boxes : null;
     const a = pm.lineups[m.teamA.id] ?? [], b = pm.lineups[m.teamB.id] ?? [];
     const known = this.seed?.runs[pm.poolMapId] ?? {};
     const spare = Object.entries(known).filter(([id, r]) => r.replay && ![...a, ...b].includes(id)).map(([, r]) => r.replay!);
@@ -401,7 +443,8 @@ export class RehearsalSite {
       if (pick) used.add(pick);
       return pick ?? null;
     });
-    return { startedAt: this.#playing.startedAt, holes: [...a.map((_, i) => `a${i + 1}`), ...b.map((_, i) => `b${i + 1}`)], replays };
+    const startedAt = this.#playing?.startedAt ?? (pm.start.status?.phase === "finished" ? this.#lastStart : null);
+    return { key: `${m.id}/${pm.matchMapId}/${[...a, ...b].join()}`, startedAt, holes: [...a.map((_, i) => `a${i + 1}`), ...b.map((_, i) => `b${i + 1}`)], replays };
   }
   /** For the panel: what the match is played with, and how much of it is real. */
   about(): string {
@@ -422,7 +465,7 @@ export class RehearsalSource implements DataSource {
   readonly site: RehearsalSite;
   #inner: BscsSource;
   #videos: (wanted: (string | null)[]) => string[];
-  #feeds: { key: number; feeds: Record<string, string> } | null = null;
+  #feeds: { key: string; feeds: Record<string, string> } | null = null;
   #emit: (d: OverlayData) => void = () => {};
   #last: OverlayData | null = null;
   #following = "";
@@ -440,13 +483,13 @@ export class RehearsalSource implements DataSource {
   }
   #send(d: OverlayData) {
     this.#last = d;
-    const song = this.site.inSong();
+    const song = this.site.boxes();
     if (!song) { this.#feeds = null; return this.#emit(d); }
-    if (this.#feeds?.key !== song.startedAt) {
+    if (this.#feeds?.key !== song.key) {
       const urls = this.#videos(song.replays);
-      this.#feeds = { key: song.startedAt, feeds: Object.fromEntries(song.holes.map((h, i) => [h, urls[i]]).filter(([, u]) => u)) };
+      this.#feeds = { key: song.key, feeds: Object.fromEntries(song.holes.map((h, i) => [h, urls[i]]).filter(([, u]) => u)) };
     }
-    this.#emit({ ...d, feeds: { ...(d.feeds ?? {}), ...this.#feeds.feeds }, feedsStartAt: song.startedAt });
+    this.#emit({ ...d, feeds: { ...(d.feeds ?? {}), ...this.#feeds.feeds }, ...(song.startedAt ? { feedsStartAt: song.startedAt } : {}) });
   }
   async start(emit: (d: OverlayData) => void, event: (e: EventMsg) => void, live?: (l: LiveState | null) => void) {
     this.#emit = emit;
@@ -458,7 +501,7 @@ export class RehearsalSource implements DataSource {
   control(action: string, args: Record<string, unknown>) { this.site.control(action, args); }
   status() {
     const s = this.site;
-    return `TEST MODE · scripted match${s.seed ? ` (${s.seed.tournament.name})` : ""} · ${s.step}${s.auto ? " · auto" : ""} · songs ${s.songSeconds} s${s.solo ? " · 2 v 1" : ""}`;
+    return `TEST MODE · scripted match${s.seed ? ` (${s.seed.tournament.name})` : ""} · ${s.step}${s.auto ? " · auto" : ""} · songs ${s.songSeconds ? `${s.songSeconds} s` : "whole"}${s.solo ? " · 2 v 1" : ""}`;
   }
   panel() { return { ...this.#inner.panel(), tournaments: [], rehearsal: { about: this.site.about(), real: !!this.site.seed, step: this.site.step, auto: this.site.auto, songSeconds: this.site.songSeconds, solo: this.site.solo, state: this.site.match.state } }; }
 }

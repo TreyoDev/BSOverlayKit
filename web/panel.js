@@ -100,6 +100,7 @@ function render() {
     $("#rhSolo").classList.toggle("on", rh.solo);
     $("#rhStatus").textContent = `${rh.about ? `${rh.about} · ` : ""}${rh.step}${S.live ? ` · ${S.live.a.name} ${S.live.a.points}–${S.live.b.points} ${S.live.b.name}` : ""}`;
     if (document.activeElement?.id !== "rhSpeed") $("#rhSpeed").value = rh.songSeconds;
+    $("#rhWhole").textContent = rh.songSeconds ? "" : "(0 = the whole map; Next step ends it)";
   }
   $("#bscsCard").style.display = S.source.name === "bscompstats" && !test.mode ? "" : "none";
   const bp = S.source.panel;

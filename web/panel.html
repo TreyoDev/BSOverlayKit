@@ -147,7 +147,7 @@
         <div class="btns">
           <button data-rh="next" title="One step: a ban or pick, then for each map lineups, loading, ready, the song, its scores, closing it">Next step ▶</button>
           <button data-rh="auto" id="rhAuto">Auto-play</button><button data-rh="reset">Start over</button>
-          <label style="margin:0;display:flex;gap:6px;align-items:center" title="How long a song lasts in the test, in seconds">Song <input id="rhSpeed" type="number" min="3" max="600" style="width:70px"> s</label>
+          <label style="margin:0;display:flex;gap:6px;align-items:center" title="How long a song lasts in the test, in seconds. 0 = the whole map (Next step ends it sooner)">Song <input id="rhSpeed" type="number" min="0" max="600" style="width:70px"> s <span class="muted" id="rhWhole"></span></label>
         </div>
         <div class="btns">
           <button data-rh="complete" title="Finish the match now, as Complete on the site does: unplayed picks must not become results">Complete now</button>

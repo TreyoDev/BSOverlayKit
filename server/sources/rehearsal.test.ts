@@ -98,12 +98,25 @@ Deno.test({ name: "2 v 1, and replays in the fake players' boxes while their son
   try {
     t.src.control("speed", { value: 3 });
     t.src.control("solo", { on: true });
+    // the replays are handed out while the map loads (no start time yet), so they are in when the song starts
+    const loading = await t.to(/^loading/);
+    assertEquals([Object.keys(loading.feeds ?? {}).sort(), loading.feedsStartAt ?? null], [["a1", "a2", "b1"], null]);
     const d = await t.to(/^playing/);
     assertEquals([d.a.players.length, d.b.players.length], [2, 1]);
-    assertEquals(Object.keys(d.feeds ?? {}).sort(), ["a1", "a2", "b1"]);
+    assertEquals(d.feeds, loading.feeds);
     assert(d.feedsStartAt! > Date.now() - 10_000);
-    const after = await t.to(/finished/); // the song ends: the boxes are given back
-    assertEquals(Object.keys(after.feeds ?? {}), []);
+    const after = await t.to(/finished/); // the song ends: the boxes keep their replay
+    assertEquals(after.feeds, loading.feeds);
+    // a clean song closes its own map a moment later (as the site's worker does): the map just played is not "up next"
+    for (let i = 0; i < 60 && !/^map 1 closed/.test(t.src.site.step); i++) await tick(100);
+    assertEquals(t.src.site.step.slice(0, 12), "map 1 closed");
+    for (let i = 0; i < 20 && t.sent.at(-1)!.results.length < 1; i++) await tick(50);
+    const closed = t.sent.at(-1)!;
+    assertEquals([closed.results.length, closed.match.phase, nextUp(closed)?.number], [1, "finished", 2]);
+    assertEquals(closed.feeds, loading.feeds, "still in the boxes while the scene changes");
+    // Replay the map: the map that closed itself is reopened and played again
+    await t.step("replay");
+    assert(/^playing/.test(t.src.site.step), t.src.site.step);
     assertEquals(Math.sign(scoreBar(after).lead), Math.sign(after.a.matchPoints! - after.b.matchPoints!), "2 v 1: the bar follows the site's means, not a total");
   } finally { await t.src.stop(); }
 } });

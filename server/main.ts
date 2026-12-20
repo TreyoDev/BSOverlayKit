@@ -276,8 +276,8 @@ function setTestMode(kind: string, from = ""): Promise<void> {
     await startSource(source);
     // The scene follows: the scripted match opens on its picks; off, the scene the real show was on comes back (the
     // made-up match's scene says nothing about the real one: its Final would be left up over a match in play).
-    if (to === "rehearsal" && show.auto) setScene("picks");
-    if (!to && sceneBeforeTest) { setScene(sceneBeforeTest); sceneBeforeTest = ""; }
+    if (to === "rehearsal" && show.auto) setScene("picks", undefined, "test mode on");
+    if (!to && sceneBeforeTest) { setScene(sceneBeforeTest, undefined, "test mode off"); sceneBeforeTest = ""; }
     console.log(to ? `test mode on: ${to}` : "test mode off: back on the overlay's own source");
   }).catch((e) => { console.error("test mode:", e); testError = String(e?.message ?? e).slice(0, 200); dirty = true; });
 }
@@ -302,18 +302,23 @@ function liveNumbersDelay(): number {
 
 let pitchHoldTimer: ReturnType<typeof setTimeout> | undefined;   // ends a "show the up/down limit" hold
 let songEndAt = 0;                      // when songEnd last went out
-let pendingSwitches: ReturnType<typeof setTimeout>[] = [];   // automation rules waiting out their `after:`
+let pendingSwitches: ReturnType<typeof setTimeout>[] = [];
+let pageSeq = 0;                        // overlay pages are numbered in the log, in the order they connected   // automation rules waiting out their `after:`
+/** The server's log (docker logs): what happened on stream and why, one line each, with the time. */
+function say(text: string) { console.log(`${new Date().toISOString()} ${text}`); }
 function onEvent(e: EventMsg) {
+  const what = `${e.name}${e.why ? ` (${e.why})` : ""}${e.item !== undefined ? ` #${e.item}` : ""}${e.side ? ` side ${e.side}` : ""}`;
   // songEnd can come from two places for the same song (the live feed, and the source seeing TA's "finished"): once
   if (e.name === "songEnd") {
-    if (Date.now() - songEndAt < 20_000) return;
+    if (Date.now() - songEndAt < 20_000) return say(`event ${what}: a second one for the same song, ignored`);
     songEndAt = Date.now();
   }
+  say(`event ${what} · scene ${show.scene}${show.auto ? "" : " · auto-switch off"}`);
   broadcastOverlays({ type: "event", ...e });
   broadcastPanels({ type: "log", text: `${e.name}${e.item !== undefined ? ` #${e.item}` : ""}${e.side ? ` (${e.side})` : ""}` });
   // A song starting overtakes whatever was still waiting to happen: "back to Picks & Bans 10 s after the last map"
   // must not pull the stream off a map that began in the meantime.
-  if (e.name === "mapStart") { for (const t of pendingSwitches) clearTimeout(t); pendingSwitches = []; }
+  if (e.name === "mapStart") { if (pendingSwitches.length) say(`  mapStart: ${pendingSwitches.length} waiting scene switch(es) dropped`); for (const t of pendingSwitches) clearTimeout(t); pendingSwitches = []; }
   if (!show.auto) return;
   for (const rule of config.automation) {
     if (rule.on !== e.name) continue;
@@ -321,6 +326,7 @@ function onEvent(e: EventMsg) {
     const dur = (v: number | string | undefined) => (typeof v === "number" ? v : parseDuration(v ?? "0"));
     const after = dur(rule.after), stay = dur(rule.stay), from = rule.when?.split(/\s*,\s*/) ?? null;
     const asked = Date.now();
+    say(`  rule: ${e.name} -> ${rule.scene} after ${after} ms${from ? `, from ${from.join("/")}` : ""}${stay ? `, staying ${stay} ms` : ""}`);
     // after: how long after the event. when: only from these scenes. stay: the scene being left must have been up
     // this long (so what it shows, a map's result, is not cut off). An event can come a moment before the scene it
     // is meant to leave is on (a map ends: Picks & Bans follows 3 s later, and the next map is known at once): the
@@ -331,11 +337,12 @@ function onEvent(e: EventMsg) {
         if (!show.auto) return;
         if (from && !from.includes(show.scene)) {
           if (stay > 0 && Date.now() - asked < after + 8000) wait(250);
+          else say(`  rule ${e.name} -> ${rule.scene}: not done, the scene is ${show.scene}`);
           return;
         }
         const left = stay - sceneAge();
         if (left > 0) return wait(left);
-        setScene(rule.scene, rule.fade === undefined ? undefined : dur(rule.fade));
+        setScene(rule.scene, rule.fade === undefined ? undefined : dur(rule.fade), `rule ${e.name}`);
       }, ms);
       pendingSwitches.push(timer);
     };
@@ -355,8 +362,9 @@ function parseDuration(s: string) {
 }
 // a rule's own crossfade (fade: 200ms) applies to its switch only
 let fade: { ms: number; until: number } | null = null;
-function setScene(scene: string, fadeMs?: number) {
+function setScene(scene: string, fadeMs?: number, by = "the panel") {
   if (!config.scenes[scene]) return;
+  if (scene !== show.scene) say(`scene ${show.scene} -> ${scene} (${by})`);
   fade = fadeMs !== undefined && scene !== show.scene ? { ms: fadeMs, until: Date.now() + 1500 } : null;
   // The whiteboard belongs to the scene it was put up on: another scene coming on air takes it down (the drawing is
   // kept). Left up, it would sit over Picks & Bans or a match when a rule switches there mid-explanation.
@@ -442,6 +450,7 @@ function setLive(a: any) {
   const was = live?.phase ?? null;
   live = a?.phase ? { matchId: a.matchId, phase: a.phase, load: a.load, time: Number(a.time) || 0, duration: Number(a.duration) || 0, players: a.players, feeds: a.feeds, startedAt: Number(a.startedAt) || undefined } : null;
   const now = live?.phase ?? null;
+  if (now !== was) say(`live ${was ?? "none"} -> ${now ?? "none"}${live ? ` · match ${live.matchId} · ${Math.round(live.time ?? 0)} of ${Math.round(live.duration ?? 0)} s` : before ? ` · was at ${Math.round(before.time ?? 0)} of ${Math.round(before.duration ?? 0)} s` : ""}`);
   if (now !== was && now === "loading") { onEvent({ name: "mapLoad" }); songEnded = false; }
   if (now !== was && now === "playing") { onEvent({ name: "mapStart" }); if (was !== "loading") songEnded = false; }
   // The song is over (the referee still has to close the map): every player has reported a finish, or the live
@@ -452,6 +461,7 @@ function setLive(a: any) {
   const ranOut = was === "playing" && now === null && (before?.duration ?? 0) > 0 && (before?.time ?? 0) >= before!.duration! - 3;
   if (!songEnded && (allDone || ranOut)) {
     songEnded = true;
+    say(`song over: ${allDone ? "every player has finished" : "the live feed stopped at the end of the song"}`);
     onEvent({ name: "songEnd" });
   }
   dirty = true;
@@ -994,8 +1004,11 @@ Deno.serve({ port: PORT, hostname: HOST }, async (req, info) => {
     if (keyed) trusted.add(socket);
     const hears = known && !isStaged && url.searchParams.has("voices");
     let counted = false;
+    const pageNo = ++pageSeq;
+    let logWindow = 0, logCount = 0;
     socket.onopen = () => {
       overlays.add(socket);
+      say(`page ${pageNo} opened (${keyed ? "keyed: OBS" : known ? (isStaged ? "panel preview, staged" : "signed in") : "public"}; ${overlays.size} open)`);
       if (!known) { counted = true; perAddress.set(addr, (perAddress.get(addr) ?? 0) + 1); }
       if (isStaged) stagedViews.add(socket);
       if (hears) voiceTo.add(socket);
@@ -1004,12 +1017,21 @@ Deno.serve({ port: PORT, hostname: HOST }, async (req, info) => {
     };
     socket.onclose = () => {
       overlays.delete(socket); stagedViews.delete(socket); voiceTo.delete(socket);
+      say(`page ${pageNo} closed (${overlays.size} open)`);
       if (counted) { counted = false; const n = (perAddress.get(addr) ?? 1) - 1; n > 0 ? perAddress.set(addr, n) : perAddress.delete(addr); }
     };
     socket.onmessage = (e) => {
       if (typeof e.data !== "string" || e.data.length > 2000) return;
       try {
         const m = JSON.parse(e.data);
+        // what the page saw of its replay viewers (a keyed or signed-in page only; at most 30 lines in 10 s)
+        if (m?.type === "log" && known && typeof m.text === "string") {
+          const t = Date.now();
+          if (t - logWindow > 10_000) { logWindow = t; logCount = 0; }
+          if (++logCount <= 30) say(`page ${pageNo}: ${m.text.replace(/[\r\n]+/g, " ").slice(0, 300)}`);
+          else if (logCount === 31) say(`page ${pageNo}: (more lines dropped)`);
+          return;
+        }
         if (m?.type !== "viewer" || typeof m.id !== "string") return;
         playlist.viewer(m.id, { ready: m.ready === true, duration: m.duration, ended: m.ended === true }, trusted.has(socket));
       } catch { /* ignore */ }

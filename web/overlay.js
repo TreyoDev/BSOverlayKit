@@ -366,6 +366,7 @@ function sendLoad(f) {
   if (!f.alive || !f.want) return;
   f.loadSentAt = performance.now();
   tell(f, { type: "msu:load", token: f.token, ...f.want });
+  plog(`${fname(f)}: load ${f.want.taLive ? `live replay of ${f.want.taLive}` : f.want.scoreIdBL ? `BeatLeader ${f.want.scoreIdBL}` : f.want.scoreId ? `ScoreSaber ${f.want.scoreId}` : "a replay file"} · scene ${active}`);
 }
 
 /** Holes → viewers: keep what's right, move viewers that already have a wanted replay, load the rest, preload spares. */
@@ -504,6 +505,9 @@ function revive(f) {
   f.ifr.src = viewerUrl(f.origin);
 }
 const report = (m) => ws?.readyState === 1 && ws.send(JSON.stringify({ type: "viewer", ...m }));
+/** A line for the server's log: what this page's replay viewers did (loaded, started over, ended, lost their picture). */
+const plog = (text) => { try { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: "log", text })); } catch {} };
+const fname = (f) => `viewer ${f.i + 1}${f.hole ? ` in ${String(f.hole).replace(/^feed:/, "")}` : " (spare)"}${f.name ? ` (${f.name})` : ""}`;
 
 /** Keep a viewer on its clock: waiting before the start, paused while off stream, re-seeked if it drifts. */
 function syncToClock(f) {
@@ -628,6 +632,12 @@ window.addEventListener("message", (e) => {
       if (f.want) { f.loadSentAt = 0; sendLoad(f); }
     }
     if (Number(d.token) !== f.token) return;           // still showing an earlier replay
+    {
+      const t = Number(d.time) || 0, was = f.v;
+      if (was && !!d.playing !== was.playing) plog(`${fname(f)}: ${d.playing ? "playing" : "stopped"} at ${t.toFixed(1)} of ${(Number(d.duration) || 0).toFixed(0)} s${d.ended ? " (ended)" : ""}`);
+      if (was && was.loaded && d.loaded && t < was.time - 3) plog(`${fname(f)}: JUMPED BACK from ${was.time.toFixed(1)} to ${t.toFixed(1)} s (${f.shown ? "on screen" : "hidden"}, scene ${active})`);
+      if (!!d.loaded !== !!was?.loaded) plog(`${fname(f)}: ${d.loaded ? `loaded, ${(Number(d.duration) || 0).toFixed(0)} s long` : "unloaded"}`);
+    }
     f.v = { time: Number(d.time) || 0, playing: !!d.playing, duration: Number(d.duration) || 0, loaded: !!d.loaded, at: performance.now() };
     const ready = f.isLive ? liveReady(f) : f.v.loaded && f.v.duration > 0;
     f.el.classList.toggle("ready", ready);
@@ -641,13 +651,15 @@ window.addEventListener("message", (e) => {
     // a live viewer that was playing and ran out of replay data freezes its picture (and cuts its music) until more
     // arrives: counted, for the &debug corner. Many of these = raise liveDelay in overlay.yaml
     if (f.live?.status === "watching" && e.data.status === "buffering") liveFreezes++;
+    if (f.live?.status !== e.data.status || f.live?.streamId !== e.data.streamId) plog(`${fname(f)}: live ${f.live?.status ?? "none"} -> ${e.data.status}${e.data.streamId != null ? ` · stream ${e.data.streamId}` : ""}${f.shown ? "" : " · hidden"} · scene ${active}`);
     f.live = e.data;
     f.el.classList.toggle("ready", liveReady(f));
     if (MULTI) sendTiles();
     liveSync();
   }
   if (e.data.type === "msu:ended" && f.replayId && f.v) report({ id: f.replayId, ended: true });
-  if (e.data.type === "msu:contextLost") revive(f);
+  if (e.data.type === "msu:ended") plog(`${fname(f)}: its replay reached the end`);
+  if (e.data.type === "msu:contextLost") { plog(`${fname(f)}: lost its 3D context, reloading`); revive(f); }
   if (e.data.type === "msu:fps") { f.fps = Number(e.data.fps) || 0; f.size = e.data.size ?? null; }
   if (e.data.type === "msu:audio") { f.audioBlocked = !!e.data.blocked; soundBanner(); }
 });

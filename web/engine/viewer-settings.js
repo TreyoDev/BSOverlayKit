@@ -6,6 +6,8 @@
 export const FIXED_VIEWER_SETTINGS = Object.freeze({
   // No saber trails in the overlay's replays (asked 2026-12: they clutter the small boxes).
   showSaberTrails: false,
+  // The map's own environment, not the one each player had chosen in their game (asked 2026-12-19).
+  preferReplayEnvironment: false,
 });
 
 /**

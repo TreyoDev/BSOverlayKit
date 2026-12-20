@@ -532,13 +532,22 @@ export class BscsSource implements DataSource {
     const need = Math.floor(slots / 2) + 1;
     const { over, winner } = this.#over(m);
 
-    const current = over ? null : m.plannedMaps.find((p) => !p.scoresClosed) ?? null;
+    // A map whose song is over and whose scores are in, but which the referee has not closed yet (a run that was not
+    // clean: a score taken from the live feed, a fail, a quit) is shown as played: its result is up, and the map
+    // after it is the one up next. It was shown as "up next" itself until it was closed. A restart of it (a replay)
+    // takes it out of this again.
+    const awaiting = (p: PlannedMap) => !p.scoresClosed && p.start?.status?.phase === "finished" && p.result?.decided === true
+      && [A, B].every((t) => (p.scores?.[t.id]?.length ?? 0) > 0 || (p.goes?.[t.id] ?? []).some((g) => g.runs?.length));
+    const played = (p: PlannedMap) => playedMap(p) || awaiting(p);
+    const pendingMap = over ? null : m.plannedMaps.find(awaiting) ?? null;
+    const current = over ? null : m.plannedMaps.find((p) => !p.scoresClosed && !awaiting(p)) ?? null;
     // the last map really played (one closed unplayed when the match was completed early is not it)
-    const lastClosed = [...m.plannedMaps].reverse().find(playedMap) ?? null;
+    const lastClosed = [...m.plannedMaps].reverse().find(played) ?? null;
     const waiting = m.pending?.waitingForPoolMapId ?? null;
     const phase: OverlayData["match"]["phase"] =
       over ? "done"
       // the result stays up for a while, but not past the next map's start (then the live song is what is shown)
+      : pendingMap ? "finished"
       : Date.now() < this.#finishedUntil && lastClosed && !current?.start?.requestedAt ? "finished"
       : m.pending && !waiting ? "picks"
       : current ? "waiting"
@@ -588,7 +597,7 @@ export class BscsSource implements DataSource {
       const go = lineupMap ? goOf(lineupMap, s) : null;
       const other = lineupMap ? goOf(lineupMap, s === "a" ? "b" : "a") : null;
       return {
-        ...blankSide(), ...this.#teamInfo(team), initials: team.name.slice(0, 1), points: m.scoreboard[s],
+        ...blankSide(), ...this.#teamInfo(team), initials: team.name.slice(0, 1), points: m.scoreboard[s] + (pendingMap && sideOf(pendingMap.result.winnerId) === s ? 1 : 0),
         avatar: perMap === 1 ? playersOf(s)[0]?.avatar ?? "" : "",
         players: playersOf(s), roster: team.players.map((p) => p.name),
         // the side's points as the site gives them: the mean of its players' own (worked out from the runs that count)
@@ -601,14 +610,14 @@ export class BscsSource implements DataSource {
     const acts = new Map(m.actions.map((a) => [a.poolMapId, a]));
     const pool: PoolItem[] = m.pool.maps.map((p) => {
       const act = acts.get(p.poolMapId), pm = planned.get(p.poolMapId);
-      const state: PoolItem["state"] = pm && pm === current ? "current" : pm && playedMap(pm) ? "played"
+      const state: PoolItem["state"] = pm && pm === current ? "current" : pm && played(pm) ? "played"
         : act?.type === "BAN" ? "banned" : act?.type === "PICK" ? "picked" : p.isTiebreaker ? "tiebreaker" : "available";
       const by = sideOf(act?.teamId ?? pm?.pickedByTeamId ?? null);
-      const w = pm && playedMap(pm) ? sideOf(pm.result.winnerId) : null;
+      const w = pm && played(pm) ? sideOf(pm.result.winnerId) : null;
       return { ...mapData(p), state, by, byName: nameOf(by), order: pm?.order ?? null, winner: w, winnerName: nameOf(w) };
     });
 
-    const results: ResultItem[] = m.plannedMaps.filter(playedMap).map((p, n) => {
+    const results: ResultItem[] = m.plannedMaps.filter(played).map((p, n) => {
       const res = (s: Side) => {
         const g = goOf(p, s);
         return { acc: g?.accEquivalent ?? 0, score: (g?.runs ?? []).reduce((t, r) => t + (r.score || 0), 0), misses: 0 };
@@ -631,13 +640,13 @@ export class BscsSource implements DataSource {
     const mapSlots: MapSlot[] = Array.from({ length: slots }, (_, i) => {
       const p = m.plannedMaps.find((x) => x.order === i + 1);
       const tb = i === slots - 1 && slots > picks;
-      const played = !!p && playedMap(p);
+      const isPlayed = !!p && played(p);
       return {
         number: i + 1, label: tb ? "TB" : `MAP ${i + 1}`, tiebreaker: tb,
         // a map left unplayed (the match decided, or completed early, or closed without scores: skipped) is not
         // needed, whatever its scores say
-        state: played ? "played" : p && p === current ? "current" : over || p?.scoresClosed ? "unneeded" : "upcoming",
-        name: p?.map.name ?? "", winner: played ? sideOf(p!.result.winnerId) : null, winnerName: nameOf(played ? sideOf(p!.result.winnerId) : null),
+        state: isPlayed ? "played" : p && p === current ? "current" : over || p?.scoresClosed ? "unneeded" : "upcoming",
+        name: p?.map.name ?? "", winner: isPlayed ? sideOf(p!.result.winnerId) : null, winnerName: nameOf(isPlayed ? sideOf(p!.result.winnerId) : null),
       };
     });
 

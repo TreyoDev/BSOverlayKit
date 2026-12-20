@@ -42,11 +42,19 @@ Deno.test({ name: "a scripted match runs from the first ban to the last result, 
     assertEquals(Math.round(d.a.matchPoints! * 1000), Math.round(d.a.players.reduce((s, p) => s + p.matchPoints!, 0) / d.a.players.length * 1000), "the side's points are its players' mean");
     assertEquals(Math.sign(scoreBar(d).lead), Math.sign(d.a.matchPoints! - d.b.matchPoints!), "the bar is on the side with more points");
     const song1 = d.map!.name;
+    // scores in, the map not closed yet (a referee still checking them): it is shown as played all the same, its
+    // result up and its point counted, and the map after it is the one up next (it was "up next" itself)
+    assertEquals([d.match.phase, d.map?.name, d.results.length, nextUp(d)?.number], ["finished", song1, 1, 2]);
+    assertEquals(d.a.points + d.b.points, 1);
+    assertEquals(d.pool.filter((x) => x.state === "current").map((x) => x.name), [nextUp(d)!.map.name]);
+    assertEquals(d.match.maps[0].state, "played");
+    const open = [d.a.points, d.b.points];
     d = await t.step();     // closes the map: its result is held on Match while Getting Ready has map 2
     assertEquals([d.match.phase, d.map?.name, d.match.mapNumber], ["finished", song1, 1]);
     assertEquals(nextUp(d)?.number, 2);
     assert(nextUp(d)!.map.name !== song1, "Getting Ready is on the next map");
     assertEquals(d.results.length, 1);
+    assertEquals([d.a.points, d.b.points], open, "closing it changes nothing on screen");
     // to the end: a winner, and only played maps are results
     d = await t.run((x) => x.match.phase === "done");
     assert(d.match.winner, "someone won");

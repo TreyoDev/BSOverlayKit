@@ -68,8 +68,10 @@ automation:
   - { on: mapNext, why: pick, scene: ready, after: 3s, when: "picks" }
   - { on: mapNext, why: result, scene: ready, after: 3s, stay: 6s, when: "picks" }
   # players are actually playing (not the organiser's start request, not "loading")
-  - { on: mapStart, scene: match, when: "starting, intermission, brb, casters, picks, bracket, final" }
-  - { on: mapStart, scene: match, when: "ready", fade: 200ms }   # Getting Ready: a quick cut the moment they play
+  # atSongStart: with live TA replays in the boxes, wait until every player's replay is lined up on the same song time
+  # and switch right as song time 0 comes on screen (the whole song is seen; 45 s at most, then switch anyway)
+  - { on: mapStart, scene: match, when: "starting, intermission, brb, casters, picks, bracket, final", atSongStart: true }
+  - { on: mapStart, scene: match, when: "ready", fade: 200ms, atSongStart: true }   # Getting Ready: a quick cut
   # The song is over (everyone finished, or the map closed): straight to Picks & Bans. "5.5s" is liveDelay (5 s: the
   # replays on screen are that far behind the players, so the last notes are still being shown) plus half a second.
   # Change the two together. The video boxes keep their last frame until the scene has changed.

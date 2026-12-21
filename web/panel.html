@@ -101,7 +101,7 @@
       <div class="hint">Filled automatically: each player's live TA replay during a match, the replay playlist in the big box. Only type a link here to override one.</div>
       <div class="row"><div><label>Side A (<code>feed:a</code>)</label><input id="feedA" placeholder="https://…"></div>
         <div><label>Side B (<code>feed:b</code>)</label><input id="feedB" placeholder="https://…"></div></div>
-      <div class="row"><div><label>Stream delay (ms) — scores and events wait this long</label><input id="delay" type="number" step="100"></div></div>
+      <div class="row"><div><label>Stream delay (ms) — scenes, scores and live replays all run this far behind (buffer; up to 10000 with liveDelay 5 s)</label><input id="delay" type="number" step="100"></div></div>
       <div class="row"><div><label>Replay camera field of view: <b id="fovValue">70</b>°</label><input id="fov" type="range" min="30" max="120" step="1" style="width:100%"></div>
         <button id="fovReset" style="flex:none;align-self:flex-end" title="Back to 70°, the viewer's own setting">70°</button></div>
       <div class="row"><div><label>Replay camera forward / back (Z): <b id="camZValue">0.55 m back</b></label><input id="camZ" type="range" min="-2" max="1" step="0.05" style="width:100%"></div>

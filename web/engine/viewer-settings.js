@@ -8,6 +8,8 @@ export const FIXED_VIEWER_SETTINGS = Object.freeze({
   showSaberTrails: false,
   // The map's own environment, not the one each player had chosen in their game (asked 2026-12-19).
   preferReplayEnvironment: false,
+  // No fog: it washed the far end of maps out into the glow (Cosmic Blaster, asked 2026-12-20).
+  fog: false,
 });
 
 /**

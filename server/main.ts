@@ -38,7 +38,7 @@ type Config = {
   liveDelay: number;
   /** Where the whiteboard sits on the 1920 × 1080 stream (overlay.yaml, whiteboard:). */
   whiteboard: { x: number; y: number; width: number; height: number };
-  automation: { on: string; scene: string; after?: number | string; when?: string; fade?: number | string; why?: string; stay?: number | string }[];
+  automation: { on: string; scene: string; after?: number | string; when?: string; fade?: number | string; why?: string; stay?: number | string; atSongStart?: boolean }[];
   sim: SimOptions;
   bscompstats: BscsOptions;
   header: string;
@@ -230,11 +230,15 @@ const startSource = (s: Source) => {
     // Live numbers (scores, accuracy, combo, misses) are held back as far as the live replays are: a viewer shows its
     // player `liveDelay` behind, so numbers put up as they arrive ran ahead of the picture (a miss counted on screen
     // seconds before the player was seen to miss). Less the fifth of a second the numbers take to get here.
-    (l) => { if (mine()) setTimeout(() => { if (mine()) setLive(l); }, liveNumbersDelay()); },
+    (l) => { if (mine()) { const at = Date.now(); setTimeout(() => { if (mine()) setLive(inStep(l, at)); }, liveNumbersDelay()); } },
   );
 };
 /** The scene that was on when test mode came on: put back when it goes off. */
 let sceneBeforeTest = "";
+// (declared before the source starts: a source that has a song on as it starts calls setLive at once, and with
+// these further down that was "Cannot access 'live' before initialization" and the server was gone)
+let live: LiveState | null = null;
+let songEnded = false;                 // songEnd was sent for the song being played
 await startSource(source);
 
 /**
@@ -294,10 +298,21 @@ function testVideos(wanted: (string | null)[]): string[] {
   return wanted.map((ref) => viewerUrl(ref ?? spare.shift() ?? "", { masterVolume: 0 }));
 }
 
-/** How long live numbers wait: the replays' own delay while the match's videos are live TA replays, else nothing; plus the stream delay. */
+/** The longest a replay viewer can play behind its player (chroviewer TA_LIVE_MAX_DELAY_MS). */
+const VIEWER_MAX_DELAY_MS = 15_000;
+/**
+ * How far behind their players the live replays play: `liveDelay`, plus the panel's stream delay. The stream delay
+ * is a buffer against network trouble, so the pictures have to sit in it too: with scenes and numbers held back
+ * and the replays not, the Match scene came up that long after the song started with the players already that
+ * far into it (2026-12-20, 10 s). The viewers are open before the song starts, so they have it from its first note.
+ */
+function viewerDelay(): number {
+  return Math.min(VIEWER_MAX_DELAY_MS, config.liveDelay + Math.max(0, show.streamDelayMs));
+}
+/** How long live numbers wait: as long as the pictures while the match's videos are live TA replays, else the stream delay. */
 function liveNumbersDelay(): number {
   const viaTa = !!liveData?.taLive && Object.keys(liveData.taLive.players ?? {}).length > 0;
-  return (viaTa ? Math.max(0, config.liveDelay - 200) : 0) + Math.max(0, show.streamDelayMs);
+  return viaTa ? Math.max(0, viewerDelay() - 200) : Math.max(0, show.streamDelayMs);
 }
 
 let pitchHoldTimer: ReturnType<typeof setTimeout> | undefined;   // ends a "show the up/down limit" hold
@@ -346,8 +361,86 @@ function onEvent(e: EventMsg) {
       }, ms);
       pendingSwitches.push(timer);
     };
-    wait(after);
+    if (rule.atSongStart && taLiveOn()) atSongStart(e.name, () => wait(after));
+    else wait(after);
   }
+}
+
+// ------------------------------------------------------------------ live replays in step (TA)
+// The overlay page lines every live viewer up on the latest player's song start (msu:liveSync) once all of them have
+// been let go, and then says when song time 0 will be on screen (`liveAligned`). Players are not always started
+// together in the room (2026-12-20: two pairs 10+ s apart); the pictures are, and so is the Match scene, which comes
+// up right at song time 0. Each player's numbers are held back by how far ahead of the latest starter they are.
+/** True while the match's video boxes are TA live replays. */
+function taLiveOn(): boolean {
+  return !!liveData?.taLive && Object.keys(liveData.taLive.players ?? {}).length > 0;
+}
+/** The latest page report: when song time 0 is on screen (epoch ms here), and each hole's lead over the latest start. */
+let aligned: { song: string; zeroAt: number; offsets: Record<string, number> } | null = null;
+let zeroWaiters: { run: () => void; timer: ReturnType<typeof setTimeout> }[] = [];
+/** How long a rule waits for the pages to line the replays up before it switches anyway. */
+const ALIGN_GIVE_UP_MS = 45_000;
+function alignedFresh(): boolean {
+  return !!aligned && aligned.zeroAt > Date.now() - 5000;
+}
+function atSongStart(why: string, run: () => void) {
+  const go = () => {
+    const at = aligned!.zeroAt - Date.now();
+    say(`  ${why}: the live replays are in step, song time 0 on screen in ${Math.max(0, at)} ms`);
+    const t = setTimeout(() => { pendingSwitches = pendingSwitches.filter((x) => x !== t); run(); }, Math.max(0, at));
+    pendingSwitches.push(t);
+  };
+  if (alignedFresh()) return go();
+  say(`  ${why}: waiting for every live replay to be in step (at most ${ALIGN_GIVE_UP_MS / 1000} s)`);
+  const w = { run: go, timer: 0 as unknown as ReturnType<typeof setTimeout> };
+  w.timer = setTimeout(() => {
+    zeroWaiters = zeroWaiters.filter((x) => x !== w);
+    say(`  ${why}: the live replays never all came in step, switching anyway`);
+    run();
+  }, ALIGN_GIVE_UP_MS);
+  pendingSwitches.push(w.timer);
+  zeroWaiters.push(w);
+}
+function onAligned(m: { song?: unknown; inMs?: unknown; offsets?: unknown }, page: number) {
+  const song = String(m.song ?? "").slice(0, 400), inMs = Number(m.inMs);
+  if (!song || !Number.isFinite(inMs) || inMs < -60_000 || inMs > 120_000) return;
+  if (aligned?.song === song && alignedFresh()) return;          // every page says it; the first one counts
+  const offsets: Record<string, number> = {};
+  if (m.offsets && typeof m.offsets === "object") {
+    for (const [hole, v] of Object.entries(m.offsets as Record<string, unknown>)) {
+      const ms = Number(v);
+      if (/^[ab]\d?$/.test(hole) && Number.isFinite(ms) && ms >= 0 && ms <= 60_000) offsets[hole] = Math.round(ms);
+    }
+  }
+  aligned = { song, zeroAt: Date.now() + inMs, offsets };
+  say(`page ${page}: live replays in step, song time 0 on screen in ${Math.round(inMs)} ms; ahead of the latest start: ${Object.entries(offsets).map(([h, ms]) => `${h} ${(ms / 1000).toFixed(1)} s`).join(", ") || "-"}`);
+  const ws = zeroWaiters; zeroWaiters = [];
+  for (const w of ws) { pendingSwitches = pendingSwitches.filter((x) => x !== w.timer); clearTimeout(w.timer); w.run(); }
+}
+/**
+ * Live numbers as the pictures show them: a player who started `offset` ms before the latest starter is shown that
+ * much further behind, so their numbers are taken from what arrived that much earlier.
+ */
+const liveHistory: { at: number; l: LiveState | null }[] = [];
+function inStep(l: LiveState | null, at: number): LiveState | null {
+  liveHistory.push({ at, l });
+  while (liveHistory.length && liveHistory[0].at < at - 70_000) liveHistory.shift();
+  if (!l?.players || l.phase !== "playing" || !aligned) return l;
+  // the report is this song's: its latest player was let go (here, not on screen) before now, and not a song ago
+  const latestStart = aligned.zeroAt - viewerDelay();
+  if (at < latestStart - 5000 || at > latestStart + ((Number(l.duration) || 600) + 60) * 1000) return l;
+  const players: NonNullable<LiveState["players"]> = { a: [...(l.players.a ?? [])], b: [...(l.players.b ?? [])] };
+  for (const [hole, ms] of Object.entries(aligned.offsets)) {
+    if (ms <= 0) continue;
+    const side = hole[0] as "a" | "b", i = Math.max(0, Number(hole.slice(1) || 1) - 1);
+    // what had arrived `ms` earlier, and only from this player's own song (they started `ms` before the latest)
+    let then: LiveState | null = null;
+    for (const h of liveHistory) { if (h.at > at - ms) break; if (h.at >= latestStart - ms - 2000) then = h.l; }
+    const p = then?.phase === "playing" ? then.players?.[side]?.[i] : undefined;
+    if (!players[side]![i]) continue;
+    players[side]![i] = p ?? { ...players[side]![i], score: 0, acc: null, combo: 0, misses: 0, finished: false };
+  }
+  return { ...l, players };
 }
 // how long the scene on air has been on air
 let sceneNow = "", sceneSince = Date.now();
@@ -442,8 +535,6 @@ function relayVoice(data: ArrayBuffer) {
 }
 const MAX_OVERLAYS = 200;                     // watching needs no key, so there is a ceiling
 // ------------------------------------------------------------------ live gameplay (TA bridge / mock TA)
-let live: LiveState | null = null;
-let songEnded = false;                 // songEnd was sent for the song being played
 /** Live gameplay changed: from the `live` action (tools, the old TA bridge) or from the source (BSCompStats in TA mode). */
 function setLive(a: any) {
   const before = live;
@@ -471,9 +562,12 @@ const followedMatch = () => ((source as any).panel?.()?.following as string | un
 /** A TA-mode match's video holes: a replay viewer following each lineup player's live replay. */
 function withTaFeeds(d: OverlayData | null): OverlayData | null {
   if (!d?.taLive) return d;
-  const relay = TA_RELAY || d.taLive.relay;
-  const feeds = Object.fromEntries(Object.entries(d.taLive.players).map(([hole, id]) =>
-    [hole, `${VIEWER}/?${new URLSearchParams({ taLive: `/ta-live/${relay}/u/${id}`, taDelay: String(config.liveDelay), hideUI: "true" })}`]));
+  // Who is playing is taken as it stands now, not stream-delay ago: a viewer only has what its player did since it
+  // connected, so it must be open before the song starts to have the delay's worth of it when the scene comes up.
+  const ta = liveData?.taLive && Object.keys(liveData.taLive.players ?? {}).length ? liveData.taLive : d.taLive;
+  const relay = TA_RELAY || ta.relay;
+  const feeds = Object.fromEntries(Object.entries(ta.players).map(([hole, id]) =>
+    [hole, `${VIEWER}/?${new URLSearchParams({ taLive: `/ta-live/${relay}/u/${id}`, taDelay: String(viewerDelay()), hideUI: "true" })}`]));
   return { ...d, feeds: { ...feeds, ...(d.feeds ?? {}) } };
 }
 /** The score bar's numbers (model.ts `scoreBar`) and Getting Ready's next map (model.ts `nextUp`), for whichever
@@ -1036,6 +1130,7 @@ Deno.serve({ port: PORT, hostname: HOST }, async (req, info) => {
           else if (logCount === 31) say(`page ${pageNo}: (more lines dropped)`);
           return;
         }
+        if (m?.type === "liveAligned") return onAligned(m, pageNo);
         if (m?.type !== "viewer" || typeof m.id !== "string") return;
         playlist.viewer(m.id, { ready: m.ready === true, duration: m.duration, ended: m.ended === true }, trusted.has(socket));
       } catch { /* ignore */ }

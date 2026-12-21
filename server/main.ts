@@ -218,7 +218,9 @@ const startSource = (s: Source) => {
       if (!mine()) return;         // a source that was switched away from has nothing more to say
       liveData = d;
       latest = d;
-      const push = () => { if (mine()) { data = d; dirty = true; } };
+      // (data held back by different amounts can come due out of order: an older one never replaces a newer one)
+      const seq = ++dataSeq;
+      const push = () => { if (mine() && seq > dataShown) { dataShown = seq; data = d; dirty = true; } };
       // A source's "no match yet" in its first moments is not shown unless nothing better follows: a match source
       // says it once before the match it follows has loaded, which put "TBD vs TBD" on air for a blink at every switch.
       if (d.match.phase === "idle" && Date.now() - started < 3000) return void setTimeout(() => { if (latest === d) push(); }, 800);
@@ -226,7 +228,7 @@ const startSource = (s: Source) => {
       // step with, and the page would be blank (no teams, no map) for the whole stream delay
       // while players are shown held back (live replays in step), the site's word on the map (final scores, who won
       // it) waits as long as the furthest-held picture, or it went up seconds before that player was seen to finish
-      const wait = (show.streamDelayMs > 0 && Date.now() - started > 3000 ? show.streamDelayMs : 0) + syncHold();
+      const wait = Date.now() - started > 3000 ? siteDataHold() : syncHold();
       wait > 0 ? setTimeout(push, wait) : push();
     },
     (e) => { if (mine()) setTimeout(() => { if (mine()) onEvent(e); }, show.streamDelayMs + syncHold()); },
@@ -241,6 +243,8 @@ let sceneBeforeTest = "";
 // (declared before the source starts: a source that has a song on as it starts calls setLive at once, and with
 // these further down that was "Cannot access 'live' before initialization" and the server was gone)
 let live: LiveState | null = null;
+/** The song's last live state, kept once it ends while Match is still up (see withLive), and when it ended. */
+let lastPlayed: { l: LiveState; at: number } | null = null;
 let songEnded = false;                 // songEnd was sent for the song being played
 // (also before the source starts: its first data and live numbers are timed with syncHold() / liveNumbersDelay() at
 // once, and with these further down that was "Cannot access 'aligned' before initialization" on a restart, rig B5)
@@ -252,6 +256,7 @@ let aligned: { song: string; zeroAt: number; offsets: Record<string, number> } |
 const liveHistory: { at: number; l: LiveState | null }[] = [];
 let alignedSongSeconds = 600;
 let lastLiveIn: { l: LiveState | null; at: number } | null = null;
+let dataSeq = 0, dataShown = 0;
 await startSource(source);
 
 /**
@@ -462,6 +467,21 @@ function syncHold(): number {
   if (now < aligned.zeroAt - viewerDelay() - 5000 || now > aligned.zeroAt + (alignedSongSeconds + 90) * 1000) return 0;
   return Math.max(0, ...Object.values(aligned.offsets));
 }
+/**
+ * How long the site's word waits before it goes up. Normally the stream delay (plus syncHold). While a song's live
+ * replays are lined up, the pictures are `viewerDelay()` behind the latest starter and the others further, so the
+ * site's word on the map (it closed, the match score in the header) went up 1.6-2.4 s before the last picture ended
+ * (rig C5/C6: a player missing, the map closed on the others' scores). Then it waits until every picture has passed
+ * what is happening now, or until the song has ended on screen, whichever is sooner (never less than before).
+ */
+function siteDataHold(): number {
+  const base = Math.max(0, show.streamDelayMs) + syncHold();
+  if (!aligned) return base;
+  const now = Date.now(), end = aligned.zeroAt + alignedSongSeconds * 1000;
+  if (now < aligned.zeroAt - viewerDelay() || now > end + 90_000) return base;
+  const asPictures = viewerDelay() + syncHold();
+  return Math.max(base, Math.min(asPictures, end + 300 - now));
+}
 function inStep(l: LiveState | null, at: number, record = true): LiveState | null {
   if (record) { liveHistory.push({ at, l }); lastLiveIn = { l, at }; }
   while (liveHistory.length && liveHistory[0].at < at - 70_000) liveHistory.shift();
@@ -584,6 +604,8 @@ function setLive(a: any) {
   const was = live?.phase ?? null;
   live = a?.phase ? { matchId: a.matchId, phase: a.phase, load: a.load, time: Number(a.time) || 0, duration: Number(a.duration) || 0, players: a.players, feeds: a.feeds, startedAt: Number(a.startedAt) || undefined } : null;
   const now = live?.phase ?? null;
+  if (was === "playing" && now === null && before) lastPlayed = { l: before, at: Date.now() };
+  if (now) lastPlayed = null;
   if (now !== was) say(`live ${was ?? "none"} -> ${now ?? "none"}${live ? ` · match ${live.matchId} · ${Math.round(live.time ?? 0)} of ${Math.round(live.duration ?? 0)} s` : before ? ` · was at ${Math.round(before.time ?? 0)} of ${Math.round(before.duration ?? 0)} s` : ""}`);
   if (now !== was && now === "loading") { onEvent({ name: "mapLoad" }); songEnded = false; }
   if (now !== was && now === "playing") { onEvent({ name: "mapStart" }); if (was !== "loading") songEnded = false; }
@@ -613,6 +635,38 @@ function withTaFeeds(d: OverlayData | null): OverlayData | null {
     [hole, `${VIEWER}/?${new URLSearchParams({ taLive: `/ta-live/${relay}/u/${id}`, taDelay: String(viewerDelay()), hideUI: "true" })}`]));
   return { ...d, feeds: { ...feeds, ...(d.feeds ?? {}) } };
 }
+/**
+ * The song has ended but Match is still up (the pictures play out, then a rule goes to Picks): the chips keep the
+ * song's last combo and misses and the clock its last time. The site's word on a closed map has the final score and
+ * accuracy but no combo or misses, so with the live state gone every chip went to "0x · 0 MISS" and the clock to
+ * 0:00 for the last seconds on Match (rig C6/C7: a player missing, the site's TA phase "finished" with the map open).
+ */
+function withLastPlayed(d: OverlayData): OverlayData {
+  const k = lastPlayed;
+  // (also for 3 s after Match went off air: the page fades it out over half a second, and its chips showed
+  // "0x · 0 MISS" through the fade, rig C8)
+  if (!k || (show.scene !== "match" && sceneAge() > 3000) || Date.now() - k.at > 60_000 || (k.l.matchId && k.l.matchId !== followedMatch())) return d;
+  const out: OverlayData = structuredClone(d);
+  for (const s of ["a", "b"] as const) {
+    const lp = k.l.players?.[s] ?? [];
+    const ps = out[s].players ?? [];
+    ps.forEach((p, i) => {
+      const was = lp[i];
+      if (!was) return;
+      p.combo = p.combo || was.combo || 0;
+      p.misses = p.misses || was.misses || 0;
+    });
+    if (ps.length && lp.length) {
+      out[s].misses = ps.reduce((t, p) => t + (p.misses || 0), 0);
+      out[s].combo = Math.min(...ps.map((p) => p.combo || 0));
+    }
+  }
+  if (out.map && k.l.duration) {
+    out.map.progress = Math.min(1, (k.l.time ?? 0) / k.l.duration);
+    out.map.time = fmtTime(k.l.time ?? 0);
+  }
+  return out;
+}
 /** The score bar's numbers (model.ts `scoreBar`) and Getting Ready's next map (model.ts `nextUp`), for whichever
  *  data is sent: live or the site's after a map. */
 function withBar(d: OverlayData | null): OverlayData | null {
@@ -620,6 +674,7 @@ function withBar(d: OverlayData | null): OverlayData | null {
 }
 function withLive(d: OverlayData | null): OverlayData | null {
   d = withTaFeeds(d);
+  if (d && !live?.phase) return withLastPlayed(d);
   if (!d || !live?.phase || (live.matchId && live.matchId !== followedMatch())) return d;
   const out: OverlayData = structuredClone(d);
   for (const s of ["a", "b"] as const) {

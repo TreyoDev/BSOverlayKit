@@ -129,6 +129,10 @@ export class BscsSource implements DataSource {
   #holdTimer?: ReturnType<typeof setTimeout>;
   #live: (l: LiveState | null) => void = () => {};
   #lastLive: LiveEvent | null = null;     // the newest numbers of the song being played
+  /** Each player's last live numbers before they finished, in the song being played (matchMapId|playerId). The
+   *  site sends a finished player's combo as 0 (it has their result, and a result has no combo), and TA's status has
+   *  none either: their combo went to 0x a second after the song ended (rig C5/C6). It stays at what it last was. */
+  #lastNumbers = new Map<string, LiveEvent["players"][number]>();
   #liveOn = false;                        // this source has a live state out (so it must also take it back)
   #platformIds = new Map<string, string>();
   #out = new Set<string>();               // ids of teams knocked out of the bracket
@@ -323,6 +327,7 @@ export class BscsSource implements DataSource {
     this.#finishedUntil = 0;
     this.#match = this.#prev = null;
     this.#lastLive = null;
+    this.#lastNumbers.clear();
     this.#sendLive();
     this.#push();
     if (!id || !this.#key) return;
@@ -456,6 +461,8 @@ export class BscsSource implements DataSource {
     if (!this.#match || l.matchId !== this.#match.id) return;
     for (const p of l.players ?? []) if (p.platformId) this.#platformIds.set(p.playerId, p.platformId);
     this.#lastLive = l;
+    for (const k of this.#lastNumbers.keys()) if (!k.startsWith(`${l.matchMapId}|`)) this.#lastNumbers.delete(k);
+    for (const p of l.players ?? []) if (!p.finished) this.#lastNumbers.set(`${l.matchMapId}|${p.playerId}`, p);
     this.#sendLive();
   }
 
@@ -482,10 +489,12 @@ export class BscsSource implements DataSource {
       time: l ? Math.max(0, ...l.players.map((p) => p.songPosition || 0)) : startedAt ? Math.max(0, (Date.now() - startedAt) / 1000) : 0,
       players: sides((id) => {
         const p = l?.players.find((x) => x.playerId === id);
-        if (p) return { acc: p.accuracy, score: p.score, combo: p.combo, misses: p.misses, finished: !!p.finished };
+        const was = this.#lastNumbers.get(`${pm.matchMapId}|${id}`);
+        if (p) return { acc: p.accuracy, score: p.score, combo: p.finished && !p.combo ? was?.combo ?? 0 : p.combo, misses: p.misses, finished: !!p.finished };
         // before the first numbers (or a player the feed doesn't have): what the status knows
         const s = status.players?.find((x) => x.playerId === id);
         const done = s?.state === "finished" || s?.state === "failed" || s?.state === "quit";
+        if (was) return { acc: done ? s?.accuracy ?? was.accuracy : was.accuracy, score: done && s?.score ? s.score : was.score, combo: was.combo, misses: was.misses, finished: !!done || !!was.finished };
         return { acc: done ? s?.accuracy ?? null : null, score: s?.score ?? 0, combo: 0, misses: 0, finished: !!done };
       }),
     };

@@ -242,6 +242,16 @@ let sceneBeforeTest = "";
 // these further down that was "Cannot access 'live' before initialization" and the server was gone)
 let live: LiveState | null = null;
 let songEnded = false;                 // songEnd was sent for the song being played
+// (also before the source starts: its first data and live numbers are timed with syncHold() / liveNumbersDelay() at
+// once, and with these further down that was "Cannot access 'aligned' before initialization" on a restart, rig B5)
+/** The longest a replay viewer can play behind its player (chroviewer TA_LIVE_MAX_DELAY_MS). */
+const VIEWER_MAX_DELAY_MS = 15_000;
+let taLiveSeenAt = 0;
+/** The latest page report: when song time 0 is on screen (epoch ms here), and each hole's lead over the latest start. */
+let aligned: { song: string; zeroAt: number; offsets: Record<string, number> } | null = null;
+const liveHistory: { at: number; l: LiveState | null }[] = [];
+let alignedSongSeconds = 600;
+let lastLiveIn: { l: LiveState | null; at: number } | null = null;
 await startSource(source);
 
 /**
@@ -301,8 +311,6 @@ function testVideos(wanted: (string | null)[]): string[] {
   return wanted.map((ref) => viewerUrl(ref ?? spare.shift() ?? "", { masterVolume: 0 }));
 }
 
-/** The longest a replay viewer can play behind its player (chroviewer TA_LIVE_MAX_DELAY_MS). */
-const VIEWER_MAX_DELAY_MS = 15_000;
 /**
  * How far behind their players the live replays play: `liveDelay`, plus the panel's stream delay. The stream delay
  * is a buffer against network trouble, so the pictures have to sit in it too: with scenes and numbers held back
@@ -313,8 +321,13 @@ function viewerDelay(): number {
   return Math.min(VIEWER_MAX_DELAY_MS, config.liveDelay + Math.max(0, show.streamDelayMs));
 }
 /** How long live numbers wait: as long as the pictures while the match's videos are live TA replays, else the stream delay. */
+// `liveData` is the site's word as it arrives, not as shown: the map closing (all scores in) takes its TA players away
+// while the song's last numbers are still waiting to go up. Dropping to the stream delay then put them up out of order
+// and up to 5 s early (rig B5: a held-back player's final score 2 s before their picture, flickering), so the TA
+// delay is kept for a minute after the last time the match had TA players.
 function liveNumbersDelay(): number {
-  const viaTa = !!liveData?.taLive && Object.keys(liveData.taLive.players ?? {}).length > 0;
+  if (!!liveData?.taLive && Object.keys(liveData.taLive.players ?? {}).length > 0) taLiveSeenAt = Date.now();
+  const viaTa = Date.now() - taLiveSeenAt < 60_000;
   return viaTa ? Math.max(0, viewerDelay() - 200) : Math.max(0, show.streamDelayMs);
 }
 
@@ -378,8 +391,6 @@ function onEvent(e: EventMsg) {
 function taLiveOn(): boolean {
   return !!liveData?.taLive && Object.keys(liveData.taLive.players ?? {}).length > 0;
 }
-/** The latest page report: when song time 0 is on screen (epoch ms here), and each hole's lead over the latest start. */
-let aligned: { song: string; zeroAt: number; offsets: Record<string, number> } | null = null;
 let zeroWaiters: { run: () => void; timer: ReturnType<typeof setTimeout> }[] = [];
 /** How long a rule waits for the pages to line the replays up before it switches anyway. */
 const ALIGN_GIVE_UP_MS = 45_000;
@@ -427,9 +438,6 @@ function onAligned(m: { song?: unknown; inMs?: unknown; offsets?: unknown }, pag
  * Live numbers as the pictures show them: a player who started `offset` ms before the latest starter is shown that
  * much further behind, so their numbers are taken from what arrived that much earlier.
  */
-const liveHistory: { at: number; l: LiveState | null }[] = [];
-let alignedSongSeconds = 600;
-let lastLiveIn: { l: LiveState | null; at: number } | null = null;
 // A held-back player's numbers move on between updates, and after the last one (the others finished, nothing more
 // comes) they would otherwise stand still for as long as that player is held back.
 setInterval(() => {
@@ -472,7 +480,10 @@ function inStep(l: LiveState | null, at: number, record = true): LiveState | nul
     if (!players[side]![i]) continue;
     players[side]![i] = p ?? { ...players[side]![i], score: 0, acc: null, combo: 0, misses: 0, finished: false };
   }
-  return { ...l, players };
+  // the map's clock as the pictures show it (song time 0 was on screen at zeroAt): the feed's time is its furthest
+  // player's, which ran as far ahead of the pictures as that player is held back (rig B6/C5: 8.5 s / 14.5 s)
+  const time = Math.min(Number(l.duration) || 600, Math.max(0, (Date.now() - aligned.zeroAt) / 1000));
+  return { ...l, players, time };
 }
 // how long the scene on air has been on air
 let sceneNow = "", sceneSince = Date.now();

@@ -676,10 +676,11 @@ window.addEventListener("message", (e) => {
 // song start among them is sent to all, once per song.
 let liveFreezes = 0;                                   // times a live viewer ran dry since this page opened
 const liveReady = (f) => ["buffering", "watching", "paused", "ended"].includes(f.live?.status);
-let liveSynced = "", liveReported = "", liveFirstStart = 0, liveFirstSong = "";
+let liveSynced = "", liveReported = "", liveFirstStart = 0, liveFirstSong = "", liveCommon = 0;
 /** Every live viewer of the match on the latest player's song start, and the server told when song time 0 is on
  *  screen. Waits for every player to be let go (their start is known only then: TA's sync start holds them all
- *  paused); one who never starts is left out after 20 s. */
+ *  paused); one who never starts is left out after 20 s, and the others are then held back far enough that the
+ *  song is still seen from its start. */
 function liveSync() {
   const fs = pool.filter((f) => f.isLive && f.hole);
   if (!fs.length) return;
@@ -691,15 +692,27 @@ function liveSync() {
   if (!liveFirstSong || !started.some((f) => liveFirstSong.includes(String(f.live.streamId)))) { liveFirstSong = anySong; liveFirstStart = performance.now(); }
   if (started.length < fs.length && performance.now() - liveFirstStart < 20_000) return;
   const song = started.map((f) => `${f.i}:${f.live.streamId}`).join("|");
-  const common = Math.max(...started.map((f) => Number(f.live.songStartServerMs)));
   if (song !== liveSynced) {
+    let common = Math.max(...started.map((f) => Number(f.live.songStartServerMs)));
+    if (started.length < fs.length) {
+      // a player who never started was waited for: by now song time 0 of the latest start may be past what the
+      // buffer still shows. Then everyone is held back further, as if the song had started late enough to still be
+      // seen from its start (a start is known about 1 s after it; 4 s to spare: 2.5 s left 0.76 s on the rig). Their numbers follow (offsets).
+      const first = Math.min(...started.map((f) => Number(f.live.songStartServerMs)));
+      const buffer = Math.max(...started.map((f) => Number(f.live.delayMs) || 0));
+      common = Math.max(common, Math.round(first + (performance.now() - liveFirstStart) + 4000 - buffer));
+    }
     liveSynced = song;
+    liveCommon = common;
     liveReported = "";
     plog(`live replays: ${started.length} of ${fs.length} let go, lined up on the latest start (${started.map((f) => `${fname(f)} ${((common - Number(f.live.songStartServerMs)) / 1000).toFixed(2)} s ahead`).join(", ")})`);
     for (const f of started) tell(f, { type: "msu:liveSync", songStartServerMs: common });
     return;
   }
-  // once every one of them follows it: when its song time 0 is on screen
+  // once every one of them follows it: when its song time 0 is on screen. The start sent, not one worked out again:
+  // each viewer's own estimate moves by a few ms as samples come and go, and an exact match then waited for luck
+  // (2026-12-21 rig: 23 s, the Match scene came up 15 s into the song)
+  const common = liveCommon;
   if (!started.every((f) => Number(f.live.syncedTo) === common && Number.isFinite(Number(f.live.targetSongTime)))) return;
   liveReported = song;
   const inMs = Math.round(-Math.max(...started.map((f) => Number(f.live.targetSongTime))) * 1000 - (Date.now() - Math.min(...started.map((f) => Number(f.live.at) || Date.now()))));

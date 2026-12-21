@@ -224,13 +224,16 @@ const startSource = (s: Source) => {
       if (d.match.phase === "idle" && Date.now() - started < 3000) return void setTimeout(() => { if (latest === d) push(); }, 800);
       // what a source says in its first seconds goes up at once: there is nothing of it on screen yet to stay in
       // step with, and the page would be blank (no teams, no map) for the whole stream delay
-      show.streamDelayMs > 0 && Date.now() - started > 3000 ? setTimeout(push, show.streamDelayMs) : push();
+      // while players are shown held back (live replays in step), the site's word on the map (final scores, who won
+      // it) waits as long as the furthest-held picture, or it went up seconds before that player was seen to finish
+      const wait = (show.streamDelayMs > 0 && Date.now() - started > 3000 ? show.streamDelayMs : 0) + syncHold();
+      wait > 0 ? setTimeout(push, wait) : push();
     },
-    (e) => { if (mine()) setTimeout(() => { if (mine()) onEvent(e); }, show.streamDelayMs); },
+    (e) => { if (mine()) setTimeout(() => { if (mine()) onEvent(e); }, show.streamDelayMs + syncHold()); },
     // Live numbers (scores, accuracy, combo, misses) are held back as far as the live replays are: a viewer shows its
     // player `liveDelay` behind, so numbers put up as they arrive ran ahead of the picture (a miss counted on screen
     // seconds before the player was seen to miss). Less the fifth of a second the numbers take to get here.
-    (l) => { if (mine()) { const at = Date.now(); setTimeout(() => { if (mine()) setLive(inStep(l, at)); }, liveNumbersDelay()); } },
+    (l) => { if (mine()) { const at = Date.now(); setTimeout(() => { if (mine()) setLive(inStep(l, at)); }, liveNumbersDelay() + heldBack(l)); } },
   );
 };
 /** The scene that was on when test mode came on: put back when it goes off. */
@@ -404,7 +407,10 @@ function atSongStart(why: string, run: () => void) {
 function onAligned(m: { song?: unknown; inMs?: unknown; offsets?: unknown }, page: number) {
   const song = String(m.song ?? "").slice(0, 400), inMs = Number(m.inMs);
   if (!song || !Number.isFinite(inMs) || inMs < -60_000 || inMs > 120_000) return;
-  if (aligned?.song === song && alignedFresh()) return;          // every page says it; the first one counts
+  // every page says it, each from its own viewers; the first one counts for the whole song. A later page (a panel
+  // preview opened mid-song) lines its own up differently, and taking its offsets put the numbers 5 s off (rig C4)
+  const streams = (k: string) => k.split("|").map((x) => x.slice(x.indexOf(":") + 1));
+  if (aligned && streams(song).some((id) => streams(aligned!.song).includes(id))) return;
   const offsets: Record<string, number> = {};
   if (m.offsets && typeof m.offsets === "object") {
     for (const [hole, v] of Object.entries(m.offsets as Record<string, unknown>)) {
@@ -422,8 +428,34 @@ function onAligned(m: { song?: unknown; inMs?: unknown; offsets?: unknown }, pag
  * much further behind, so their numbers are taken from what arrived that much earlier.
  */
 const liveHistory: { at: number; l: LiveState | null }[] = [];
-function inStep(l: LiveState | null, at: number): LiveState | null {
-  liveHistory.push({ at, l });
+let alignedSongSeconds = 600;
+let lastLiveIn: { l: LiveState | null; at: number } | null = null;
+// A held-back player's numbers move on between updates, and after the last one (the others finished, nothing more
+// comes) they would otherwise stand still for as long as that player is held back.
+setInterval(() => {
+  if (!aligned || !lastLiveIn?.l || lastLiveIn.l.phase !== "playing" || !Object.values(aligned.offsets).some((ms) => ms > 0)) return;
+  const t = Date.now() - liveNumbersDelay();
+  if (t < lastLiveIn.at + 300 || t > lastLiveIn.at + Math.max(...Object.values(aligned.offsets)) + 1000) return;
+  if (live?.phase !== "playing") return;
+  setLive(inStep(lastLiveIn.l, t, false));
+}, 250);
+/**
+ * The song is over (live goes back to nothing, or on to the next load): held back as far as the player shown furthest
+ * behind, or the final scores went up while their pictures still had seconds to play (rig, 2026-12-21: 11 s).
+ */
+function heldBack(l: LiveState | null): number {
+  if (l?.phase === "playing") { alignedSongSeconds = Number(l.duration) || alignedSongSeconds; return 0; }
+  return syncHold();
+}
+/** How far the furthest-held player is shown behind their real play, while this song's alignment holds (else 0). */
+function syncHold(): number {
+  if (!aligned) return 0;
+  const now = Date.now();
+  if (now < aligned.zeroAt - viewerDelay() - 5000 || now > aligned.zeroAt + (alignedSongSeconds + 90) * 1000) return 0;
+  return Math.max(0, ...Object.values(aligned.offsets));
+}
+function inStep(l: LiveState | null, at: number, record = true): LiveState | null {
+  if (record) { liveHistory.push({ at, l }); lastLiveIn = { l, at }; }
   while (liveHistory.length && liveHistory[0].at < at - 70_000) liveHistory.shift();
   if (!l?.players || l.phase !== "playing" || !aligned) return l;
   // the report is this song's: its latest player was let go (here, not on screen) before now, and not a song ago

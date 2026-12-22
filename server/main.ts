@@ -4,7 +4,7 @@
 //      OVERLAY (the settings file, default overlay.yaml; e.g. OVERLAY=overlay.starter.yaml for the starter scenes),
 //      KIT_DATA (runtime state folder, default data; must be allowed for writing, see run.sh)
 import { parse as parseYaml } from "jsr:@std/yaml@1";
-import { TUG_FULL, fmtTime, nextUp, scoreBar, sideFigures, type DataSource, type EventMsg, type LiveState, type OverlayData, type ShowState, type StagedShow } from "./model.ts";
+import { TUG_FULL, fmtTime, nextUp, scoreBar, sideFigures, withClocks, type DataSource, type EventMsg, type LiveState, type OverlayData, type ShowState, type StagedShow } from "./model.ts";
 import { SimSource, type SimOptions } from "./sources/sim.ts";
 import { BscsSource, type BscsOptions } from "./sources/bscompstats.ts";
 import { RehearsalSource, type Seed } from "./sources/rehearsal.ts";
@@ -44,10 +44,18 @@ type Config = {
   sim: SimOptions;
   bscompstats: BscsOptions;
   header: string;
+  /** The time zones the Schedule scene's times are written in, the show's own first. */
+  timezones: string[];
   /** A HitScoreVisualizer config in design/, used by every replay viewer. Empty: each replay's own. */
   hsv: string;
 };
 let config!: Config;
+/** `timezones:` in overlay.yaml. A name that does not exist is an error in the panel, not a crash on every update. */
+function zonesOf(raw: unknown): string[] {
+  const zones = [raw ?? []].flat().map(String);
+  for (const timeZone of zones) new Intl.DateTimeFormat("en-US", { timeZone });
+  return zones.length ? zones : [Intl.DateTimeFormat().resolvedOptions().timeZone];
+}
 let configError = "";
 async function loadConfig() {
   try {
@@ -58,7 +66,7 @@ async function loadConfig() {
       else for (const [k, v] of Object.entries(s)) scenes[k] = { svg: (v as any).svg ?? k, vars: (v as any).vars, label: (v as any).label, replays: (v as any).replays, group: (v as any).group,
         forMs: (v as any).for === undefined ? undefined : parseDuration(typeof (v as any).for === "number" ? `${(v as any).for}ms` : String((v as any).for)), then: (v as any).then };
     }
-    config = { title: raw.title ?? "Overlay", colors: raw.colors ?? {}, crossfade: raw.crossfade ?? 400, source: raw.source ?? "sim", scenes, automation: raw.automation ?? [], whiteboard: boardBox(raw.whiteboard), sim: raw.sim ?? {}, bscompstats: raw.bscompstats ?? {}, header: raw.header ?? "", hsv: String(raw.hsv ?? ""),
+    config = { title: raw.title ?? "Overlay", colors: raw.colors ?? {}, crossfade: raw.crossfade ?? 400, source: raw.source ?? "sim", scenes, automation: raw.automation ?? [], whiteboard: boardBox(raw.whiteboard), sim: raw.sim ?? {}, bscompstats: raw.bscompstats ?? {}, header: raw.header ?? "", timezones: zonesOf(raw.timezones), hsv: String(raw.hsv ?? ""),
       liveDelay: Math.max(300, Math.min(15_000, raw.liveDelay === undefined ? 2500 : typeof raw.liveDelay === "number" ? raw.liveDelay : parseDuration(String(raw.liveDelay)))) };
     // the start script points a test stack somewhere else without editing this file
     const e = (k: string) => Deno.env.get(k) || undefined;
@@ -68,7 +76,7 @@ async function loadConfig() {
   } catch (e) {
     configError = `${CONFIG_FILE}: ${(e as Error).message}`;
     console.error(configError);
-    config ??= { title: "Overlay", colors: {}, crossfade: 400, source: "sim", scenes: {}, automation: [], whiteboard: boardBox(null), sim: {}, bscompstats: {}, header: "", hsv: "", liveDelay: 2500 };
+    config ??= { title: "Overlay", colors: {}, crossfade: 400, source: "sim", scenes: {}, automation: [], whiteboard: boardBox(null), sim: {}, bscompstats: {}, header: "", timezones: zonesOf(null), hsv: "", liveDelay: 2500 };
   }
 }
 await loadConfig();
@@ -709,6 +717,7 @@ function withLastPlayed(d: OverlayData): OverlayData {
 }
 /** The score bar's numbers (model.ts `scoreBar`) and Getting Ready's next map (model.ts `nextUp`), for whichever
  *  data is sent: live or the site's after a map. */
+const withZones = (d: OverlayData | null): OverlayData | null => d?.schedule ? { ...d, schedule: withClocks(d.schedule, config.timezones) } : d;
 function withBar(d: OverlayData | null): OverlayData | null {
   return d && { ...d, bar: scoreBar(d), next: nextUp(d) };
 }
@@ -831,7 +840,7 @@ function syncTeamReplays() {
 setInterval(syncTeamReplays, 1000);
 
 const stateMsg = (staged = false) => ({
-  type: "state", data: withBar(withLive(data)), show: { ...(staged ? stagedView() : show), playlist: undefined, staged: undefined }, colors: config.colors,
+  type: "state", data: withZones(withBar(withLive(data))), show: { ...(staged ? stagedView() : show), playlist: undefined, staged: undefined }, colors: config.colors,
   crossfade: fade && Date.now() < fade.until ? fade.ms : config.crossfade, designVersion,
   replay: replayMsg(), now: Date.now(),
   // the HitScoreVisualizer config for the replay viewers' flying hit scores: a file in design/ (overlay.yaml `hsv:`)

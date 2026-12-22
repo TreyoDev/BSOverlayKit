@@ -43,7 +43,11 @@
       <g inkscape:label="show:item.current" style="display:none">
       <path inkscape:label="current" d="M224,206 H1720 L1696,300 H200 Z" fill="none" stroke="url(#cream)" stroke-width="4"/>
     </g>
-      <text inkscape:label="{item.time | clock} show:item.time" x="246" y="264" style="font-family:Geom Graphic;font-size:28px;letter-spacing:1px;text-anchor:start;fill:url(#cream)"><tspan>7:30 PM</tspan></text>
+      <g inkscape:label="show:item.time">
+        <text inkscape:label="{item.clock} fit:190" x="240" y="252" style="font-family:Geom Graphic;font-size:27px;letter-spacing:1px;text-anchor:start;fill:url(#cream)"><tspan>7:30 PM CT</tspan></text>
+        <text inkscape:label="{item.clocks} fit:196" x="234" y="279" style="font-family:Geom Graphic;font-size:15px;letter-spacing:0.5px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>8:30 PM ET · 5:30 PM PT</tspan></text>
+      </g>
+      <text inkscape:label="hide:item.time" x="240" y="263" style="display:none;font-family:Geom Graphic;font-size:20px;letter-spacing:2px;text-anchor:start;fill:url(#cream);opacity:0.7"><tspan>TIME TBD</tspan></text>
       <text inkscape:label="{item.label | upper} fit:290" x="446" y="263" style="font-family:Geom Graphic;font-size:20px;letter-spacing:2px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>WINNERS SEMIFINAL</tspan></text>
       <text inkscape:label="{item.a | upper} fit:330" x="1096" y="266" style="font-family:Shader;font-size:34px;letter-spacing:1px;text-anchor:end;fill:url(#cream);stroke:url(#cream);stroke-width:1.22;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM A</tspan></text>
       <text inkscape:label="{item.b | upper} fit:330" x="1284" y="266" style="font-family:Shader;font-size:34px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:1.22;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>

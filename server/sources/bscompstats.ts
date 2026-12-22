@@ -102,6 +102,8 @@ interface Slot {
   teamA: { id: string; name: string } | null; teamB: { id: string; name: string } | null; winnerId: string | null;
   match: { id: string; state: string; a: number; b: number } | null;
   passThrough?: boolean;
+  /** When it is to be played (ISO), and its place in the site's playing order (older sites send neither). */
+  scheduledAt?: string | null; playOrder?: number;
 }
 
 /** A bracket slot's round in words: "Winners Final", "Losers Round 1", "Semifinal", "Grand Final". */
@@ -112,7 +114,7 @@ function roundName(s: Slot, slots: Slot[], double: boolean): string {
   const side = !double ? "" : s.section === "L" ? "Losers " : "Winners ";
   if (fromEnd === 0) return `${side}Final`;
   if (fromEnd === 1 && s.section !== "L") return `${side}Semifinal`;
-  if (fromEnd === 2 && !double) return "Quarterfinal";
+  if (fromEnd === 2 && s.section !== "L" && slots.filter((x) => x.section === s.section && x.round === s.round).length === 4) return `${side}Quarterfinal`;
   return `${side}Round ${n}`;
 }
 const b0 = (brackets: any[] | undefined, id: string | undefined) => brackets?.find((b) => b.id === id)?.format as string | undefined;
@@ -124,27 +126,32 @@ const b0 = (brackets: any[] | undefined, id: string | undefined) => brackets?.fi
 export function scheduleOf(matches: any[], slots: Slot[], format: string | undefined, now: number): (ScheduleItem & { id: string })[] {
   const double = /double/i.test(format ?? "") || slots.some((s) => s.section === "L");
   const slotOf = new Map(slots.filter((s) => s.match).map((s) => [s.match!.id, s]));
-  const row = (id: string, s: Slot | undefined, m: any): ScheduleItem & { id: string } => {
+  const timeOf = (s: Slot | undefined, m: any) => Date.parse(s?.scheduledAt ?? m?.scheduledAt ?? "") || 0;
+  const row = (id: string, s: Slot | undefined, m: any): ScheduleItem & { id: string; order: number } => {
     const a = m?.teamA ?? s?.teamA, b = m?.teamB ?? s?.teamB, won = m?.winnerId ?? s?.winnerId;
     // the site's slot can have its two teams the other way round from the match
     const flip = !!m && !!s?.teamA && s.teamA.id !== m.teamA?.id;
     const state = won || m?.state === "COMPLETE" ? "done" as const : m && (m.state === "PLAYING" || (s?.match && s.match.a + s.match.b > 0)) ? "live" as const : "upcoming" as const;
     return {
       id, label: s ? roundName(s, slots, double) : m?.name ?? "", a: a?.name ?? "TBD", b: b?.name ?? "TBD",
-      time: m?.scheduledAt ? new Date(m.scheduledAt).getTime() || 0 : 0, state, current: false,
+      time: timeOf(s, m), order: s?.playOrder ?? 0, state, current: false,
       aScore: state === "upcoming" || !s?.match ? null : flip ? s.match.b : s.match.a, bScore: state === "upcoming" || !s?.match ? null : flip ? s.match.a : s.match.b,
       winner: !won ? null : won === a?.id ? "a" as const : won === b?.id ? "b" as const : null,
     };
   };
   const today = (t: number) => t > now - 12 * 3600_000 && t < now + 18 * 3600_000;
-  const rows = matches.filter((m) => (m.scheduledAt ? today(new Date(m.scheduledAt).getTime()) : slotOf.has(m.id))).map((m) => row(m.id, slotOf.get(m.id), m));
-  // bracket matches the site has not made yet, once a team is known for them
-  rows.push(...slots.filter((s) => !s.match && !s.winnerId && (s.teamA || s.teamB)).map((s) => row(s.key, s, null)));
+  const inDay = (s: Slot | undefined, m: any) => { const t = timeOf(s, m); return t ? today(t) : !!s; };
+  const rows = matches.filter((m) => inDay(slotOf.get(m.id), m)).map((m) => row(m.id, slotOf.get(m.id), m));
+  // bracket matches the site has not made yet: with a time today, or once a team is known for them
+  rows.push(...slots.filter((s) => !s.match && !s.winnerId && (timeOf(s, null) || s.teamA || s.teamB) && inDay(s, null)).map((s) => row(s.key, s, null)));
   const rank = { done: 0, live: 1, upcoming: 2 };
-  rows.sort((x, y) => rank[x.state] - rank[y.state] || (x.time || Infinity) - (y.time || Infinity) || 0);
+  // The site's playing order goes by the times and also places a match without one; a match outside the bracket has
+  // only its time.
+  const byTime = (x: ScheduleItem, y: ScheduleItem) => x.time === y.time ? 0 : (x.time || Infinity) - (y.time || Infinity);
+  rows.sort((x, y) => rank[x.state] - rank[y.state] || (x.order && y.order ? x.order - y.order : byTime(x, y)));
   // seven fit on the scene: what is over makes room first
   while (rows.length > 7 && rows[0].state === "done") rows.shift();
-  return rows.slice(0, 7);
+  return rows.slice(0, 7).map(({ order: _, ...x }) => x);
 }
 /** A team's matches so far in the bracket. */
 export function soFar(teamId: string, slots: Slot[], people?: Map<string, { name: string; avatar: string }[]>): Pick<SideData, "record" | "path"> {

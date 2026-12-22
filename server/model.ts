@@ -105,11 +105,22 @@ export interface ResultSide {
   matchPoints?: number | null;
   players?: { name: string; avatar: string; acc: number | null; score: number; misses: number | null; matchPoints?: number | null; failed?: boolean }[];
 }
-/** One match of the day (the Schedule scene). `time`: epoch ms, 0 = no time set. */
+/** One match of the day (the Schedule scene). `time`: epoch ms, 0 = no time set. `clock` and `clocks` are that time
+ *  in the show's time zone ("5:30 PM CT") and in the others ("6:30 PM ET · 3:30 PM PT"), see overlay.yaml timezones. */
 export interface ScheduleItem {
   label: string; a: string; b: string; time: number;
   state: "done" | "live" | "upcoming"; current: boolean;
   aScore: number | null; bScore: number | null; winner: Side | null;
+  clock?: string; clocks?: string;
+}
+const clockIn = (time: number, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit", timeZoneName: "shortGeneric" }).formatToParts(time);
+  const p = (type: string) => parts.find((x) => x.type === type)?.value ?? "";
+  return `${p("hour")}:${p("minute")} ${p("dayPeriod")} ${p("timeZoneName")}`;
+};
+/** The schedule with its times written out in each of `zones`, the show's own first. */
+export function withClocks(rows: ScheduleItem[], zones: string[]): ScheduleItem[] {
+  return rows.map((r) => ({ ...r, clock: r.time ? clockIn(r.time, zones[0]) : "", clocks: r.time ? zones.slice(1).map((z) => clockIn(r.time, z)).join(" · ") : "" }));
 }
 
 export interface OverlayData {

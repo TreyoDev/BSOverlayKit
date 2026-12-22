@@ -6,6 +6,9 @@ title: MSU Esports Beat Saber
 # The event text in the Match scene's top bar (the panel can change it during the show).
 header: MSU Beat Saber · Winter Session
 
+# The time zones the Schedule scene shows a match's time in: the show's own first (large), the others small under it.
+timezones: [America/Chicago, America/New_York, America/Los_Angeles]
+
 # The hit-score look (a HitScoreVisualizer config, a file in design/) every replay on stream is drawn with.
 # Leave out to show each replay with the scores its player recorded it with.
 hsv: msu/MSU-HSV.json

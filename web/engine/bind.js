@@ -314,7 +314,10 @@ function templateBinding(text, fit, lines) {
   };
 }
 
-/** Shrink text to fit maxWidth, but never below 70 % size — past that, cut it off with "…". */
+/** How small a `fit:` text may get, of its drawn size, before it is cut short instead: a smaller name beats half a name. */
+const SMALLEST = 0.5;
+
+/** Shrink text to fit maxWidth, but never below SMALLEST: past that, cut it off with "…". */
 function fitText(text, maxWidth, baseSize) {
   if (!baseSize) return;
   text.style.fontSize = `${baseSize}px`;
@@ -323,8 +326,8 @@ function fitText(text, maxWidth, baseSize) {
   const scale = maxWidth / w;
   // a figure is never cut short ("12…" for 1234 misses reads as twelve): it shrinks as far as it must
   const figure = /^[\d\s.,:%+\-–—x×]*$/.test(text.textContent);
-  if (scale >= 0.7 || figure) { text.style.fontSize = `${baseSize * scale}px`; return; }
-  text.style.fontSize = `${baseSize * 0.7}px`;
+  if (scale >= SMALLEST || figure) { text.style.fontSize = `${baseSize * scale}px`; return; }
+  text.style.fontSize = `${baseSize * SMALLEST}px`;
   const span = text.querySelector("tspan") ?? text;
   let s = span.textContent;
   while (s.length > 1 && text.getComputedTextLength() > maxWidth) {
@@ -352,7 +355,7 @@ function fitTwoLines(text, maxWidth, baseSize) {
     const pair = [words.slice(0, i).join(" "), words.slice(i).join(" ")], w = Math.max(...pair.map(width));
     if (!best || w < best.w) best = { pair, w };
   }
-  const size = baseSize * Math.max(0.7, Math.min(1, maxWidth / best.w)), gap = size * 1.15;
+  const size = baseSize * Math.max(SMALLEST, Math.min(1, maxWidth / best.w)), gap = size * 1.15;
   text.style.fontSize = `${size}px`;
   const two = one.cloneNode(false);
   two.classList.add("line2");
@@ -363,6 +366,12 @@ function fitTwoLines(text, maxWidth, baseSize) {
   one.textContent = best.pair[0];
   two.textContent = best.pair[1];
   one.after(two);
+  // letter spacing does not shrink with the size, so the sum above can come out a hair too wide: go a little smaller, not one letter shorter
+  for (let i = 0, s = size; i < 3 && s > baseSize * SMALLEST; i++) {
+    const w = Math.max(one.getComputedTextLength(), two.getComputedTextLength());
+    if (w <= maxWidth) break;
+    text.style.fontSize = `${s = Math.max(baseSize * SMALLEST, s * (maxWidth / w) * 0.995)}px`;
+  }
   for (const line of [one, two]) {
     let s = line.textContent;
     while (s.length > 1 && line.getComputedTextLength() > maxWidth) { s = s.slice(0, -1); line.textContent = s.trimEnd() + "…"; }

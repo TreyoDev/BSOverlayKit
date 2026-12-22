@@ -8,9 +8,11 @@ enter:
 repeat:
   a.members: { dy: 92, over: { 6: { dy: 66, scale: 0.75 } } }
   b.members: { dy: 92, over: { 6: { dy: 66, scale: 0.75 } } }
-  a.path: { dy: 176, over: { 3: { dy: 128, scale: 0.72 }, 4: { dy: 100, scale: 0.56 } } }     # more matches: smaller, to fit
-  b.path: { dy: 176, over: { 3: { dy: 128, scale: 0.72 }, 4: { dy: 100, scale: 0.56 } } }
-  people: { dx: 84, over: { 3: { dx: 56, scale: 0.66 }, 5: { dx: 40, scale: 0.47 } } }      # the other team's players, in a row
+  # a grand finalist from the losers bracket has played five matches (six before a second grand final)
+  a.path: { dy: 112, over: { 5: { dy: 93, scale: 0.83 } } }
+  b.path: { dy: 112, over: { 5: { dy: 93, scale: 0.83 } } }
+  people: { dx: 84, over: { 2: { dx: 56, scale: 0.66 }, 3: { dx: 42, scale: 0.5 }, 4: { dx: 33, scale: 0.4 } } }      # the other team's players, in a row
+
 
 fx:
   dust: { amount: 0.6 }

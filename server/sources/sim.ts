@@ -37,6 +37,16 @@ const ORDER_11: typeof ORDER_7 = [
 const TYPES = ["True Acc", "Tech Acc", "Standard Acc", "Midspeed", "Tech", "Low Tech", "Speed", "Speed Tech", "Extreme", "Burst", "Stamina"];
 
 
+/** Made-up matches so far, as many as a double elimination of eight can make: three for the winners side, five for the losers. */
+function road(side: Side) {
+  const m = (won: boolean, opponent: string, score: string, ...names: string[]) => ({ won, opponent, score, people: names.map((name) => ({ name, avatar: avatar(name) })) });
+  const path = side === "a"
+    ? [m(true, "Cowbell", "3-1", "Dana", "Omar"), m(true, "Left Hand & Right Hand", "3-2", "LeftHandRed", "RightHandBlue"), m(true, "Ragtime", "3-0", "Noor", "Lee")]
+    : [m(false, "Bulldogs", "2-3", "Jules", "Sky"), m(true, "Quarter Note Quartet", "3-0", "Remy", "Priya"), m(true, "Cowbell", "3-2", "Dana", "Omar"), m(true, "Late Swing", "3-1", "Tomasz", "Ines"), m(true, "Ragtime", "3-2", "Noor", "Lee")];
+  const won = path.filter((x) => x.won).length;
+  return { path, record: { won, lost: path.length - won } };
+}
+
 export class SimSource implements DataSource {
   readonly name = "sim";
   #emit: (d: OverlayData) => void = () => {};
@@ -279,7 +289,7 @@ export class SimSource implements DataSource {
       });
       return {
         ...blankSide(), logoKind: s === "a" ? "msu" as const : "star" as const, avatar: this.#perMap === 1 ? avatar(P[s].name) : "", name: P[s].name, players, roster: this.#roster[s], members: this.#roster[s].map((name) => ({ name, avatar: avatar(name) })),
-        ...(s === "a" ? { record: { won: 1, lost: 0 }, path: [{ won: true, opponent: "Cowbell", score: "3-1", people: ["Dana", "Omar"].map((name) => ({ name, avatar: avatar(name) })) }] } : { record: { won: 1, lost: 1 }, path: [{ won: false, opponent: "Bulldogs", score: "2-3", people: ["Jules", "Sky", "Remy"].map((name) => ({ name, avatar: avatar(name) })) }, { won: true, opponent: "Ragtime", score: "3-0", people: ["Noor", "Lee"].map((name) => ({ name, avatar: avatar(name) })) }] }), initials: P[s].name.slice(0, 1), country: P[s].country, seed: P[s].seed, points: pts[s],
+        ...road(s), initials: P[s].name.slice(0, 1), country: P[s].country, seed: P[s].seed, points: pts[s],
         ...(playing ? { score: l.score, acc: l.acc, combo: l.combo, maxCombo: l.maxCombo, misses: l.misses, health: l.health } : {}),
         // on match points: each player's own points, the side's added together (the score bar)
         ...(playing && this.#scoring.scoring === "points" ? (() => {

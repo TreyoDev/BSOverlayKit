@@ -148,7 +148,9 @@ export function scheduleOf(matches: any[], slots: Slot[], format: string | undef
 }
 /** A team's matches so far in the bracket. */
 export function soFar(teamId: string, slots: Slot[], people?: Map<string, { name: string; avatar: string }[]>): Pick<SideData, "record" | "path"> {
-  const path = slots.filter((s) => s.winnerId && s.teamA && s.teamB && (s.teamA.id === teamId || s.teamB.id === teamId)).map((s) => {
+  const path = slots.filter((s) => s.winnerId && s.teamA && s.teamB && (s.teamA.id === teamId || s.teamB.id === teamId))
+    // in the order they were played: the winners bracket, then the losers bracket, then the grand final
+    .sort((x, y) => "WLG".indexOf(x.section[0]) - "WLG".indexOf(y.section[0]) || x.round - y.round).map((s) => {
     const isA = s.teamA!.id === teamId;
     return { won: s.winnerId === teamId, opponent: (isA ? s.teamB! : s.teamA!).name, people: people?.get((isA ? s.teamB! : s.teamA!).id) ?? [], score: s.match ? (isA ? `${s.match.a}-${s.match.b}` : `${s.match.b}-${s.match.a}`) : "" };
   });

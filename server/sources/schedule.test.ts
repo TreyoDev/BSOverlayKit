@@ -35,3 +35,9 @@ Deno.test("a team's matches so far, seen from its own side", () => {
   assertEquals(soFar("y", slots, new Map([["x", [{ name: "Xan", avatar: "" }]]])).path![0].people, [{ name: "Xan", avatar: "" }]);
   assertEquals(soFar("p", slots), { path: [], record: null });
 });
+Deno.test("a grand finalist's five matches come in the order they were played", () => {
+  const won = (key: string, sec: string, round: number, a: string, b: string, w: string) => slot(key, sec, round, a, b, { id: key, state: "COMPLETE", a: 3, b: 0 }, w);
+  const all = [won("lf", "L", 4, "z", "e", "z"), won("l1", "L", 1, "b", "z", "z"), won("q", "W", 1, "a", "z", "a"), won("l3", "L", 3, "z", "d", "z"), won("l2", "L", 2, "z", "c", "z")];
+  assertEquals(soFar("z", all).path!.map((p) => `${p.won ? "beat" : "lost to"} ${p.opponent}`), ["lost to A", "beat B", "beat C", "beat D", "beat E"]);
+  assertEquals(soFar("z", all).record, { won: 4, lost: 1 });
+});

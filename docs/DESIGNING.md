@@ -55,7 +55,7 @@ and call it `player-name` for animations.
 |---|---|---|
 | `{path}` | a text | replaces the text with live data, e.g. `{a.name}` |
 | `{path \| filter}` | a text | formats it, e.g. `{a.acc \| acc}` → `97.43%` (see §4) |
-| `fit:300` | a text | shrinks to fit 300 px wide (down to 70 %), then cuts off with "…" |
+| `fit:300` | a text | shrinks to fit 300 px wide (down to half its size), then cuts off with "…" |
 | `lines:2` | a text with `fit:` | a text too long for one line goes onto two (broken between words, centred on where you drew it) before anything is cut off, e.g. `{map.name} fit:180 lines:2` |
 | `img:path` | an image | swaps the picture, e.g. `img:map.cover` (clip it in Inkscape for rounded corners) |
 | `bar:path` | a rectangle | stretches its width with a 0–1 value, e.g. `bar:a.health`, `bar:tug`, `bar:map.progress` |

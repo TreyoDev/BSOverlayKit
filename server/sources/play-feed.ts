@@ -103,7 +103,9 @@ export class PlayFeed {
       try { typeof e.data === "string" ? this.message(JSON.parse(e.data)) : this.batch(new Uint8Array(e.data)); }
       catch (err) { console.error(`live feed: ${(err as Error).message}`); }
     };
-    ws.onclose = ws.onerror = done;
+    // (4003: the key was taken back. As with a site that never answered, asked again less and less often)
+    ws.onclose = (e) => { if (e.code === 4003) this.#heardAt = 0; done(); };
+    ws.onerror = done;
   }
   /** 1, 2, 4, then 5 seconds; a site without this feed (it never answered) is asked less and less often. */
   #again() {

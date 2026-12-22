@@ -832,7 +832,7 @@ export class BscsSource implements DataSource {
       if (final.length) main.push({ name: "Final", matches: final });
       return { name: b.name, double, rounds: main, winners: main, losers: [], final };
     }
-    const winners = rounds("W", (e, i) => (e === 0 ? "Winners Final" : e === 1 ? "Winners Semifinals" : `Winners Round ${i + 1}`));
+    const winners = rounds("W", (e, i) => (e === 0 ? "Winners Final" : e === 1 ? "Winners Semifinals" : e === 2 ? "Winners Quarterfinals" : `Winners Round ${i + 1}`));
     const losers = rounds("L", (e, i) => (e === 0 ? "Losers Final" : `Losers Round ${i + 1}`));
     return { name: b.name, double, rounds: [...winners, { name: "Grand Final", matches: final }], winners, losers, final };
   }

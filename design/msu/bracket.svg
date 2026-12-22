@@ -109,10 +109,10 @@
     </g>
   </g>
   <!-- double elimination (4 teams): winners bracket on top, losers bracket below, grand final on the right -->
-  <g inkscape:groupmode="layer" inkscape:label="de-lines show:bracket.double" style="display:none">
+  <g inkscape:groupmode="layer" inkscape:label="de-lines show:bracket.double hide:bracket.losers.3" style="display:none">
     <path d="M510,307 H580 V437 H510 M580,372 H650 M1050,372 H1175 V695 H1050 M1175,565 H1300 M510,695 H650" fill="none" stroke="#5e0c23" stroke-width="4"/>
   </g>
-  <g inkscape:groupmode="layer" inkscape:label="de-rounds show:bracket.double" style="display:none">
+  <g inkscape:groupmode="layer" inkscape:label="de-rounds show:bracket.double hide:bracket.losers.3" style="display:none">
     <text inkscape:label="WINNERS BRACKET fit:400" x="110" y="210" style="font-family:Shader;letter-spacing:3px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:22px;text-anchor:start;opacity:1" filter="url(#textShadow)">WINNERS BRACKET</text>
     <text inkscape:label="{bracket.winners.1.name | upper} fit:400" x="112" y="248" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:15px;text-anchor:start;opacity:.85" filter="url(#textShadow)">{bracket.winners.1.name | upper}</text>
     <g inkscape:label="repeat:bracket.winners.1.matches">
@@ -226,6 +226,204 @@
         <g inkscape:label="row-b">
           <rect inkscape:label="show:item.winner=a" x="110" y="265" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
           <text inkscape:label="{item.b | upper} fit:300" x="128" y="297" style="font-family:Shader;font-size:22px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>
+          <text inkscape:label="{item.bScore}" x="492" y="298" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="show:item.state=live #live" style="display:none">
+          <path d="M440,206 H510 L502,224 H432 Z" fill="url(#cream)"/>
+          <text x="471" y="220" style="font-family:Shader;font-size:13px;text-anchor:middle;fill:#2a0510"><tspan>LIVE</tspan></text>
+        </g>
+        </g>
+      </g>
+    </g>
+  </g>
+  <!-- double elimination of eight: winners bracket above, losers bracket below, their winners meet on the right -->
+  <g inkscape:groupmode="layer" inkscape:label="de8-lines show:bracket.losers.3" style="display:none">
+    <path d="M470,240 H500 V370 H470 M500,305 H530 M470,500 H500 V630 H470 M500,565 H530 M930,305 H960 V565 H930 M960,435 H990 M1390,435 H1450 M470,790 H530 M470,920 H530 M930,790 H960 V920 H930 M960,855 H990 M1390,855 H1450 M1790,810 V480" fill="none" stroke="#5e0c23" stroke-width="4"/>
+  </g>
+  <g inkscape:groupmode="layer" inkscape:label="de8-rounds show:bracket.losers.3" style="display:none">
+    <text inkscape:label="{bracket.winners.1.name | upper} fit:400" x="72" y="183" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:16px;text-anchor:start;opacity:.9" filter="url(#textShadow)">{bracket.winners.1.name | upper}</text>
+    <g inkscape:label="repeat:bracket.winners.1.matches">
+      <g inkscape:label="match">
+        <g transform="translate(-40 -25)">
+        <path inkscape:label="glass" d="M110,220 H510 V310 H110 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+        <rect inkscape:label="show:item.current #current" x="107" y="217" width="406" height="96" fill="none" stroke="url(#cream)" stroke-width="4" style="display:none"/>
+        <line x1="122" y1="265" x2="498" y2="265" stroke="#12020a" stroke-width="2"/>
+        <g inkscape:label="row-a">
+          <rect inkscape:label="show:item.winner=b" x="110" y="220" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.a | upper} fit:322" x="124" y="252" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM A</tspan></text>
+          <text inkscape:label="{item.aScore}" x="492" y="253" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="row-b">
+          <rect inkscape:label="show:item.winner=a" x="110" y="265" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.b | upper} fit:322" x="124" y="297" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>
+          <text inkscape:label="{item.bScore}" x="492" y="298" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="show:item.state=live #live" style="display:none">
+          <path d="M440,206 H510 L502,224 H432 Z" fill="url(#cream)"/>
+          <text x="471" y="220" style="font-family:Shader;font-size:13px;text-anchor:middle;fill:#2a0510"><tspan>LIVE</tspan></text>
+        </g>
+        </g>
+      </g>
+    </g>
+    <text inkscape:label="{bracket.winners.2.name | upper} fit:400" x="532" y="248" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:16px;text-anchor:start;opacity:.9" filter="url(#textShadow)">{bracket.winners.2.name | upper}</text>
+    <g inkscape:label="repeat:bracket.winners.2.matches">
+      <g inkscape:label="match">
+        <g transform="translate(420 40)">
+        <path inkscape:label="glass" d="M110,220 H510 V310 H110 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+        <rect inkscape:label="show:item.current #current" x="107" y="217" width="406" height="96" fill="none" stroke="url(#cream)" stroke-width="4" style="display:none"/>
+        <line x1="122" y1="265" x2="498" y2="265" stroke="#12020a" stroke-width="2"/>
+        <g inkscape:label="row-a">
+          <rect inkscape:label="show:item.winner=b" x="110" y="220" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.a | upper} fit:322" x="124" y="252" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM A</tspan></text>
+          <text inkscape:label="{item.aScore}" x="492" y="253" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="row-b">
+          <rect inkscape:label="show:item.winner=a" x="110" y="265" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.b | upper} fit:322" x="124" y="297" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>
+          <text inkscape:label="{item.bScore}" x="492" y="298" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="show:item.state=live #live" style="display:none">
+          <path d="M440,206 H510 L502,224 H432 Z" fill="url(#cream)"/>
+          <text x="471" y="220" style="font-family:Shader;font-size:13px;text-anchor:middle;fill:#2a0510"><tspan>LIVE</tspan></text>
+        </g>
+        </g>
+      </g>
+    </g>
+    <text inkscape:label="{bracket.winners.3.name | upper} fit:400" x="992" y="378" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:16px;text-anchor:start;opacity:.9" filter="url(#textShadow)">{bracket.winners.3.name | upper}</text>
+    <g inkscape:label="repeat:bracket.winners.3.matches">
+      <g inkscape:label="match">
+        <g transform="translate(880 170)">
+        <path inkscape:label="glass" d="M110,220 H510 V310 H110 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+        <rect inkscape:label="show:item.current #current" x="107" y="217" width="406" height="96" fill="none" stroke="url(#cream)" stroke-width="4" style="display:none"/>
+        <line x1="122" y1="265" x2="498" y2="265" stroke="#12020a" stroke-width="2"/>
+        <g inkscape:label="row-a">
+          <rect inkscape:label="show:item.winner=b" x="110" y="220" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.a | upper} fit:322" x="124" y="252" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM A</tspan></text>
+          <text inkscape:label="{item.aScore}" x="492" y="253" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="row-b">
+          <rect inkscape:label="show:item.winner=a" x="110" y="265" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.b | upper} fit:322" x="124" y="297" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>
+          <text inkscape:label="{item.bScore}" x="492" y="298" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="show:item.state=live #live" style="display:none">
+          <path d="M440,206 H510 L502,224 H432 Z" fill="url(#cream)"/>
+          <text x="471" y="220" style="font-family:Shader;font-size:13px;text-anchor:middle;fill:#2a0510"><tspan>LIVE</tspan></text>
+        </g>
+        </g>
+      </g>
+    </g>
+    <text inkscape:label="GRAND FINAL fit:400" x="1452" y="378" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:16px;text-anchor:start;opacity:.9" filter="url(#textShadow)">GRAND FINAL</text>
+    <g inkscape:label="repeat:bracket.final">
+      <g inkscape:label="match">
+        <g transform="translate(1340 170)">
+        <path inkscape:label="glass" d="M110,220 H510 V310 H110 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+        <rect inkscape:label="show:item.current #current" x="107" y="217" width="406" height="96" fill="none" stroke="url(#cream)" stroke-width="4" style="display:none"/>
+        <line x1="122" y1="265" x2="498" y2="265" stroke="#12020a" stroke-width="2"/>
+        <g inkscape:label="row-a">
+          <rect inkscape:label="show:item.winner=b" x="110" y="220" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.a | upper} fit:322" x="124" y="252" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM A</tspan></text>
+          <text inkscape:label="{item.aScore}" x="492" y="253" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="row-b">
+          <rect inkscape:label="show:item.winner=a" x="110" y="265" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.b | upper} fit:322" x="124" y="297" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>
+          <text inkscape:label="{item.bScore}" x="492" y="298" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="show:item.state=live #live" style="display:none">
+          <path d="M440,206 H510 L502,224 H432 Z" fill="url(#cream)"/>
+          <text x="471" y="220" style="font-family:Shader;font-size:13px;text-anchor:middle;fill:#2a0510"><tspan>LIVE</tspan></text>
+        </g>
+        </g>
+      </g>
+    </g>
+    <text inkscape:label="{bracket.losers.1.name | upper} fit:400" x="72" y="733" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:16px;text-anchor:start;opacity:.9" filter="url(#textShadow)">{bracket.losers.1.name | upper}</text>
+    <g inkscape:label="repeat:bracket.losers.1.matches">
+      <g inkscape:label="match">
+        <g transform="translate(-40 525)">
+        <path inkscape:label="glass" d="M110,220 H510 V310 H110 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+        <rect inkscape:label="show:item.current #current" x="107" y="217" width="406" height="96" fill="none" stroke="url(#cream)" stroke-width="4" style="display:none"/>
+        <line x1="122" y1="265" x2="498" y2="265" stroke="#12020a" stroke-width="2"/>
+        <g inkscape:label="row-a">
+          <rect inkscape:label="show:item.winner=b" x="110" y="220" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.a | upper} fit:322" x="124" y="252" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM A</tspan></text>
+          <text inkscape:label="{item.aScore}" x="492" y="253" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="row-b">
+          <rect inkscape:label="show:item.winner=a" x="110" y="265" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.b | upper} fit:322" x="124" y="297" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>
+          <text inkscape:label="{item.bScore}" x="492" y="298" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="show:item.state=live #live" style="display:none">
+          <path d="M440,206 H510 L502,224 H432 Z" fill="url(#cream)"/>
+          <text x="471" y="220" style="font-family:Shader;font-size:13px;text-anchor:middle;fill:#2a0510"><tspan>LIVE</tspan></text>
+        </g>
+        </g>
+      </g>
+    </g>
+    <text inkscape:label="{bracket.losers.2.name | upper} fit:400" x="532" y="733" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:16px;text-anchor:start;opacity:.9" filter="url(#textShadow)">{bracket.losers.2.name | upper}</text>
+    <g inkscape:label="repeat:bracket.losers.2.matches">
+      <g inkscape:label="match">
+        <g transform="translate(420 525)">
+        <path inkscape:label="glass" d="M110,220 H510 V310 H110 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+        <rect inkscape:label="show:item.current #current" x="107" y="217" width="406" height="96" fill="none" stroke="url(#cream)" stroke-width="4" style="display:none"/>
+        <line x1="122" y1="265" x2="498" y2="265" stroke="#12020a" stroke-width="2"/>
+        <g inkscape:label="row-a">
+          <rect inkscape:label="show:item.winner=b" x="110" y="220" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.a | upper} fit:322" x="124" y="252" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM A</tspan></text>
+          <text inkscape:label="{item.aScore}" x="492" y="253" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="row-b">
+          <rect inkscape:label="show:item.winner=a" x="110" y="265" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.b | upper} fit:322" x="124" y="297" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>
+          <text inkscape:label="{item.bScore}" x="492" y="298" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="show:item.state=live #live" style="display:none">
+          <path d="M440,206 H510 L502,224 H432 Z" fill="url(#cream)"/>
+          <text x="471" y="220" style="font-family:Shader;font-size:13px;text-anchor:middle;fill:#2a0510"><tspan>LIVE</tspan></text>
+        </g>
+        </g>
+      </g>
+    </g>
+    <text inkscape:label="{bracket.losers.3.name | upper} fit:400" x="992" y="798" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:16px;text-anchor:start;opacity:.9" filter="url(#textShadow)">{bracket.losers.3.name | upper}</text>
+    <g inkscape:label="repeat:bracket.losers.3.matches">
+      <g inkscape:label="match">
+        <g transform="translate(880 590)">
+        <path inkscape:label="glass" d="M110,220 H510 V310 H110 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+        <rect inkscape:label="show:item.current #current" x="107" y="217" width="406" height="96" fill="none" stroke="url(#cream)" stroke-width="4" style="display:none"/>
+        <line x1="122" y1="265" x2="498" y2="265" stroke="#12020a" stroke-width="2"/>
+        <g inkscape:label="row-a">
+          <rect inkscape:label="show:item.winner=b" x="110" y="220" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.a | upper} fit:322" x="124" y="252" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM A</tspan></text>
+          <text inkscape:label="{item.aScore}" x="492" y="253" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="row-b">
+          <rect inkscape:label="show:item.winner=a" x="110" y="265" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.b | upper} fit:322" x="124" y="297" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>
+          <text inkscape:label="{item.bScore}" x="492" y="298" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="show:item.state=live #live" style="display:none">
+          <path d="M440,206 H510 L502,224 H432 Z" fill="url(#cream)"/>
+          <text x="471" y="220" style="font-family:Shader;font-size:13px;text-anchor:middle;fill:#2a0510"><tspan>LIVE</tspan></text>
+        </g>
+        </g>
+      </g>
+    </g>
+    <text inkscape:label="{bracket.losers.4.name | upper} fit:400" x="1452" y="798" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke;font-size:16px;text-anchor:start;opacity:.9" filter="url(#textShadow)">{bracket.losers.4.name | upper}</text>
+    <g inkscape:label="repeat:bracket.losers.4.matches">
+      <g inkscape:label="match">
+        <g transform="translate(1340 590)">
+        <path inkscape:label="glass" d="M110,220 H510 V310 H110 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+        <rect inkscape:label="show:item.current #current" x="107" y="217" width="406" height="96" fill="none" stroke="url(#cream)" stroke-width="4" style="display:none"/>
+        <line x1="122" y1="265" x2="498" y2="265" stroke="#12020a" stroke-width="2"/>
+        <g inkscape:label="row-a">
+          <rect inkscape:label="show:item.winner=b" x="110" y="220" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.a | upper} fit:322" x="124" y="252" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM A</tspan></text>
+          <text inkscape:label="{item.aScore}" x="492" y="253" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
+        </g>
+        <g inkscape:label="row-b">
+          <rect inkscape:label="show:item.winner=a" x="110" y="265" width="400" height="45" fill="#0a0105" opacity=".55" style="display:none"/>
+          <text inkscape:label="{item.b | upper} fit:322" x="124" y="297" style="font-family:Shader;font-size:22px;letter-spacing:0;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM B</tspan></text>
           <text inkscape:label="{item.bScore}" x="492" y="298" style="font-family:Shader;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);font-feature-settings:'tnum';stroke:url(#cream);stroke-width:1;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>0</tspan></text>
         </g>
         <g inkscape:label="show:item.state=live #live" style="display:none">

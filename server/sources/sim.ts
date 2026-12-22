@@ -378,7 +378,7 @@ export class SimSource implements DataSource {
     ];
   }
 
-  /** A made-up 4-team double-elimination bracket (MSU's format) with this match as winners semifinal 1. */
+  /** A made-up 8-team double-elimination bracket (MSU's format) with this match as winners quarterfinal 1. */
   #bracket(pts: { a: number; b: number }, winner: Side | null): BracketData {
     const A = this.#players.a.name, B = this.#players.b.name;
     const m = (a: string, b: string, aScore: number | null = null, bScore: number | null = null) => ({
@@ -386,17 +386,20 @@ export class SimSource implements DataSource {
       state: aScore === null ? "upcoming" as const : "done" as const, current: false,
     });
     const live = this.#phase !== "idle";
-    const ws1 = { ...m(A, B), aScore: live ? pts.a : null, bScore: live ? pts.b : null, winner, state: winner ? "done" as const : live ? "live" as const : "upcoming" as const, current: true };
-    const won = winner ? (winner === "a" ? A : B) : "TBD", lost = winner ? (winner === "a" ? B : A) : "TBD";
+    const q1 = { ...m(A, B), aScore: live ? pts.a : null, bScore: live ? pts.b : null, winner, state: winner ? "done" as const : live ? "live" as const : "upcoming" as const, current: true };
+    const won = winner ? (winner === "a" ? A : B) : "TBD", lost = winner ? (winner === "a" ? B : A) : "TBD", tbd = () => m("TBD", "TBD");
     const winners = [
-      { name: "Winners Semifinals", matches: [ws1, m("Cowbell", "Bulldogs", 3, 1)] },
-      { name: "Winners Final", matches: [m(won, "Cowbell")] },
+      { name: "Winners Quarterfinals", matches: [q1, m("Cowbell", "Bulldogs", 3, 1), m("Aster", "Lumen"), m("Orbit", "Vesper")] },
+      { name: "Winners Semifinals", matches: [m(won, "Cowbell"), tbd()] },
+      { name: "Winners Final", matches: [tbd()] },
     ];
     const losers = [
-      { name: "Losers Round 1", matches: [m(lost, "Bulldogs")] },
-      { name: "Losers Final", matches: [m("TBD", "TBD")] },
+      { name: "Losers Round 1", matches: [m(lost, "Bulldogs"), tbd()] },
+      { name: "Losers Round 2", matches: [tbd(), tbd()] },
+      { name: "Losers Round 3", matches: [tbd()] },
+      { name: "Losers Final", matches: [tbd()] },
     ];
-    const final = [m("TBD", "TBD")];
+    const final = [tbd()];
     return { name: "Playoffs", double: true, rounds: [...winners, { name: "Grand Final", matches: final }], winners, losers, final };
   }
 }

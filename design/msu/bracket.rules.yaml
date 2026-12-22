@@ -11,7 +11,10 @@ loop:
 repeat:
   bracket.rounds.1.matches: { dy: 170 }
   bracket.rounds.2.matches: { dy: 340 }
-  bracket.winners.1.matches: { dy: 130 }    # double elimination
+  bracket.winners.1.matches: { dy: 130 }    # double elimination (of four and of eight)
+  bracket.winners.2.matches: { dy: 260 }    # of eight only, like the losers rounds
+  bracket.losers.1.matches: { dy: 130 }
+  bracket.losers.2.matches: { dy: 130 }
   bracket.final: { dy: 130 }                # a grand final reset goes under the first one
 
 fx:

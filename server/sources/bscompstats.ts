@@ -14,7 +14,11 @@
 // turns both into the overlay's live state (phase loading/playing, numbers per side and lineup slot), and names each
 // lineup player's TA live-replay stream for the video holes (`taLive`). Matches that are not in TA mode have no live
 // play: a map is "waiting" until its scores are in, then the scores show as the map's result.
+//
+// Players using the One Fifteen mod come from the site's own feed (play-feed.ts), in any match: whoever is in the run of
+// the map in hand is taken from there (`playLive`), the others from TA where the match has it. Nothing to set.
 import { TUG_FULL, accuracyForRaw, blankSide, rawCurve, sidePoints, type BracketData, type DataSource, type EventMsg, fmtTime, type LiveState, type MapSlot, type OverlayData, type PlayerData, type PlayingNow, type PoolItem, type RosterPlayer, type ResultItem, type Side, type TeamInfo, type ScheduleItem, type SideData } from "../model.ts";
+import { type FeedRun, PlayFeed } from "./play-feed.ts";
 
 /**
  * Who is in a TA song in this match at `now`: null unless the next map's start says "playing" (so not while it
@@ -45,8 +49,9 @@ export function playingIn(m: Match, live: LiveEvent | null, now: number, seen: M
   return players.length ? { run: `${key}:${startedAt}`, until, players } : null;
 }
 
-/** `fetch`: what the site is read with (test mode reads a stand-in site in this process: sources/rehearsal.ts). */
-export interface BscsOptions { url?: string; tournament?: string; match?: string; fetch?: typeof fetch }
+/** `fetch`: what the site is read with (test mode reads a stand-in site in this process: sources/rehearsal.ts).
+ *  `feed`: the One Fifteen mod's live feed, where it is not at /mod/watch on the site's own address. */
+export interface BscsOptions { url?: string; tournament?: string; match?: string; fetch?: typeof fetch; feed?: string }
 /** Someone who may sign in to this overlay with their account on the site. */
 export interface SitePerson { id: string; name: string | null; image: string | null }
 
@@ -207,6 +212,8 @@ export class BscsSource implements DataSource {
   #signInUrl = "";
   #people = new Map<string, SitePerson>();
   #tournaments: { slug: string; name: string }[] = [];
+  #feedUrl: string;                       // the One Fifteen mod's live feed ("" = none: test mode)
+  #feed: PlayFeed | null = null;
   #accessTimer?: ReturnType<typeof setInterval>;
 
   /** `onFollow`: the match picked in the panel ("" = automatic) and the tournament, to be remembered over a restart. */
@@ -217,6 +224,7 @@ export class BscsSource implements DataSource {
     this.#auto = !this.#matchId;
     this.#key = key;
     this.#fetch = opts.fetch ?? ((input, init) => fetch(input, init));
+    this.#feedUrl = opts.feed || (opts.fetch ? "" : `${this.#url.replace(/^http/, "ws")}/mod/watch`);
   }
 
   async start(emit: (d: OverlayData) => void, event: (e: EventMsg) => void, live?: (l: LiveState | null) => void) {
@@ -230,8 +238,8 @@ export class BscsSource implements DataSource {
     if (this.#matchId) this.#follow(this.#matchId);
     this.#push();
   }
-  async stop() { clearTimeout(this.#holdTimer); clearInterval(this.#timer); clearInterval(this.#accessTimer); this.#abort?.abort(); }
-  status() { return `BSCompStats · ${this.#status}`; }
+  async stop() { clearTimeout(this.#holdTimer); clearInterval(this.#timer); clearInterval(this.#accessTimer); this.#abort?.abort(); this.#feed?.stop(); this.#feed = null; }
+  status() { return `BSCompStats · ${this.#status}${this.#feed?.run && !this.#feed.fresh ? " · live feed of the mod is down, reconnecting" : ""}`; }
 
   /** The panel: which matches exist, and which one is followed. */
   panel() { return { following: this.#matchId, auto: this.#auto, matches: this.#matches, tournament: this.#tournament, tournaments: this.#tournaments, brackets: this.#brackets, pools: this.#pools }; }
@@ -398,8 +406,22 @@ export class BscsSource implements DataSource {
     this.#lastLive = null;
     this.#lastNumbers.clear();
     this.#sendLive();
+    this.#feed?.stop();
+    this.#feed = null;
     this.#push();
     if (!id || !this.#key) return;
+    if (this.#feedUrl) {
+      let phase = "";
+      const feed: PlayFeed = this.#feed = new PlayFeed(this.#feedUrl, this.#key, id, () => {
+        if (this.#feed !== feed) return;
+        const now = feed.run ? `${feed.run.id} ${feed.run.phase}` : "";
+        if (feed.run?.phase === "done" && phase === `${feed.run.id} playing`) this.#event({ name: "songEnd" });
+        phase = now;
+        this.#sendLive();
+        this.#push();
+      });
+      feed.start();
+    }
     const abort = this.#abort = new AbortController();
     (async () => {
       let wait = 1000;
@@ -416,6 +438,8 @@ export class BscsSource implements DataSource {
             this.#auto = true;
             this.#matchId = "";
             this.#match = this.#prev = null;
+            this.#feed?.stop();
+            this.#feed = null;
             this.#push();
             this.onFollow("", this.#tournament);
             this.#refreshLists();
@@ -535,10 +559,49 @@ export class BscsSource implements DataSource {
     this.#sendLive();
   }
 
-  /** The overlay's live state, from the next map's TA status and the newest live numbers; null = nothing live. */
+  /** The One Fifteen mod's run of the map in hand, unless that map is being played through TA after it. */
+  #run(m: Match): FeedRun | null {
+    const pm = m.plannedMaps.find((p) => !p.scoresClosed), run = this.#feed?.run;
+    if (!pm || !run || run.mapId !== pm.poolMapId) return null;
+    const ta = m.taMode && pm.start?.requestedAt ? pm.start.status?.phase ?? "" : "";
+    return run.phase === "done" && ["waiting", "loading", "ready", "playing"].includes(ta) ? null : run;
+  }
+  /** Whether this player plays the map in hand with the One Fifteen mod. In a TA match someone in the run whose game has
+   *  not shown up is taken to be on TA. */
+  #onMod(m: Match, run: FeedRun | null, id: string): boolean {
+    const p = run?.players.find((x) => x.id === id);
+    return !!p && (!m.taMode || p.online || p.state !== "waiting" || this.#feed!.has(id));
+  }
+  /** What is live: from TA, from the One Fifteen mod, or each player from their own. */
   #liveState(): LiveState | null {
     const m = this.#match;
-    if (!m?.taMode || this.#over(m).over) return null;
+    if (!m || this.#over(m).over) return null;
+    const run = this.#run(m), ta = this.#taState(m), mod = this.#modState(m, run);
+    if (!mod || !ta) return mod ?? ta;
+    const pm = m.plannedMaps.find((p) => !p.scoresClosed)!;
+    const each = (team: string, side: "a" | "b") => (pm.lineups[team] ?? []).map((id, i) => (this.#onMod(m, run, id) ? mod : ta).players?.[side]?.[i] ?? {});
+    return { ...(mod.phase === "playing" ? mod : ta), players: { a: each(m.teamA.id, "a"), b: each(m.teamB.id, "b") } };
+  }
+  /** The live state of a run. The numbers are not in it: main.ts looks them up for the moment on screen (`playId`). */
+  #modState(m: Match, run: FeedRun | null): LiveState | null {
+    const pm = m.plannedMaps.find((p) => !p.scoresClosed);
+    if (!pm || !run || !["loading", "entering", "playing"].includes(run.phase)) return null;
+    const blank = (id: string) => ({ acc: null, score: 0, combo: 0, misses: 0, finished: false, ...(this.#onMod(m, run, id) ? { playId: id, runId: run.id } : {}) });
+    const state = {
+      matchId: m.id, duration: Number(pm.map.duration) || 0, time: 0,
+      players: { a: (pm.lineups[m.teamA.id] ?? []).map(blank), b: (pm.lineups[m.teamB.id] ?? []).map(blank) },
+    };
+    if (run.phase === "playing") return { ...state, phase: "playing", startedAt: run.startAt ? run.startAt - this.#feed!.clock : undefined };
+    const states = run.players.map((p) => p.state);
+    const load = states.every((s) => ["loaded", "entering", "ready", "playing"].includes(s)) ? "ready" : run.players.some((p) => p.state === "waiting" && !p.online) ? "waiting" : "loading";
+    return { ...state, phase: "loading", load };
+  }
+  /** The feed the pages get their pictures from and the numbers are looked up in. */
+  feed(): PlayFeed | null { return this.#feed; }
+
+  /** The overlay's live state, from the next map's TA status and the newest live numbers; null = nothing live. */
+  #taState(m: Match): LiveState | null {
+    if (!m.taMode) return null;
     const pm = m.plannedMaps.find((p) => !p.scoresClosed);
     const phase = pm?.start?.requestedAt ? pm.start.status?.phase : null;
     if (!pm || !phase) return null;
@@ -578,8 +641,21 @@ export class BscsSource implements DataSource {
    * its end could be missed, so nobody is said to be playing).
    */
   playing(): PlayingNow | null {
-    const m = this.#match, now = Date.now();
+    const m = this.#match;
     if (!m || this.#over(m).over) return null;
+    const ta = this.#playingTa(m), mod = this.#playingMod(m);
+    if (!ta || !mod) return ta ?? mod;
+    return { run: `${ta.run}|${mod.run}`, until: Math.max(ta.until, mod.until), players: [...new Set([...ta.players, ...mod.players])] };
+  }
+  #playingMod(m: Match): PlayingNow | null {
+    const run = this.#run(m), feed = this.#feed;
+    if (!run?.startAt || run.phase !== "playing" || !feed?.fresh) return null;
+    const until = run.startAt - feed.clock + (Number(m.plannedMaps.find((p) => !p.scoresClosed)?.map.duration) || 600) * 1000 + 35_000;
+    const players = run.players.filter((p) => p.state === "playing").map((p) => p.id);
+    return players.length && Date.now() < until ? { run: run.id, until, players } : null;
+  }
+  #playingTa(m: Match): PlayingNow | null {
+    const now = Date.now();
     if ((this.#downSince && now - this.#downSince > 5_000) || now - this.#heardAt > 45_000) return null;
     return playingIn(m, this.#lastLive, now, this.#seenPlaying);
   }
@@ -741,6 +817,7 @@ export class BscsSource implements DataSource {
 
     // the match over: the map that decided it stays up (its result is what is being announced)
     const shown = focus ?? (over ? lastClosed : null);
+    const run = this.#run(m);
     const a = side("a"), b = side("b");
     const diff = (a.acc ?? 0) - (b.acc ?? 0);
     this.#emit({
@@ -779,15 +856,23 @@ export class BscsSource implements DataSource {
       schedule: this.#schedule.map(({ id, ...x }) => ({ ...x, current: id === m.id })),
       bracket: this.#bracket,
       teams: this.#teams,
-      taLive: m.taMode && m.ta && current ? { relay: `${m.ta.host}:${m.ta.port}`, players: this.#taPlayers(m, current, perMap) } : null,
+      taLive: m.taMode && m.ta && current ? { relay: `${m.ta.host}:${m.ta.port}`, players: this.#taPlayers(m, current, perMap, run) } : null,
+      playLive: current && run ? this.#modPlayers(m, current, perMap, run) : null,
     });
   }
 
+  /** Video hole -> player id, for the players in the next map's lineups who play it with the One Fifteen mod. */
+  #modPlayers(m: Match, pm: PlannedMap, perMap: number, run: FeedRun): Record<string, string> {
+    return Object.fromEntries(([["a", m.teamA], ["b", m.teamB]] as const).flatMap(([side, team]) =>
+      (pm.lineups[team.id] ?? []).map((id, i) => [perMap === 1 ? side : `${side}${i + 1}`, id]).filter(([, id]) => this.#onMod(m, run, id))));
+  }
+
   /** Video hole -> TA platform id, for the players in the next map's lineups ("a"/"b" in a 1v1, else "a1", "a2", …). */
-  #taPlayers(m: Match, pm: PlannedMap, perMap: number): Record<string, string> {
+  #taPlayers(m: Match, pm: PlannedMap, perMap: number, run: FeedRun | null): Record<string, string> {
     const out: Record<string, string> = {};
     for (const [side, team] of [["a", m.teamA], ["b", m.teamB]] as const) {
       (pm.lineups[team.id] ?? []).forEach((id, i) => {
+        if (this.#onMod(m, run, id)) return;
         const p = team.players.find((x) => x.id === id);
         const platformId = this.#platformIds.get(id) ?? p?.taPlatformId ?? p?.beatLeaderId ?? "";
         if (platformId) out[perMap === 1 ? side : `${side}${i + 1}`] = String(platformId);

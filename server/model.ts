@@ -2,6 +2,8 @@
 // and every scene binds to it by path, e.g. {a.name}, {map.progress}, {pool.3.state}.
 // Keep this file and docs/DESIGNING.md in sync: it is the designer's vocabulary.
 
+import type { PlayFeed } from "./sources/play-feed.ts";
+
 export type Side = "a" | "b";
 
 /** One person in a team's lineup for the current (or next) map. */
@@ -177,6 +179,9 @@ export interface OverlayData {
   /** A TA-mode match: each lineup player's live replay stream, per video hole ("a1" -> their TA platform id), and
    *  the TA server ("host:port"). The server turns these into replay-viewer links (feeds) that follow the player. */
   taLive?: { relay: string; players: Record<string, string> } | null;
+  /** The lineup players who play this map with the One Fifteen mod, per video hole ("a1" -> their player id): their
+   *  picture comes from the site's own feed (sources/play-feed.ts). A hole is in this or in `taLive`, never in both. */
+  playLive?: Record<string, string> | null;
 }
 
 /**
@@ -188,10 +193,13 @@ export interface LiveState {
   phase: "loading" | "playing" | null;    // null = nothing live
   load?: "waiting" | "loading" | "ready";  // while loading: how far (see OverlayData.match.load)
   time?: number; duration?: number;       // song clock, seconds
-  players?: { a?: Partial<PlayerData>[]; b?: Partial<PlayerData>[] };
+  /** `playId`: their numbers are looked up in the One Fifteen feed for the moment on screen (main.ts, inPicture). */
+  players?: { a?: LivePlayer[]; b?: LivePlayer[] };
   feeds?: Record<string, string>;
   startedAt?: number;                     // epoch ms when song time 0 happens (keeps every overlay's replay in sync)
 }
+
+export type LivePlayer = Partial<PlayerData> & { playId?: string; runId?: string };
 
 /** Who played what, for a replay in the playlist (from BeatLeader, or a .bsor file's header). */
 export interface ReplayInfo {
@@ -375,9 +383,11 @@ export interface DataSource {
   playing?(): PlayingNow | null;
   /** Everyone who may play in the match in hand. */
   roster?(): RosterPlayer[];
-  /** `live`: a source that knows the live gameplay itself (BSCompStats in TA mode) reports it here; null = over. */
+  /** `live`: a source that knows the live gameplay itself (BSCompStats) reports it here; null = over. */
   start(emit: (data: OverlayData) => void, event: (e: EventMsg) => void, live?: (state: LiveState | null) => void): Promise<void>;
   stop(): Promise<void>;
+  /** The One Fifteen mod's live feed of the match in hand, where the source has one. */
+  feed?(): PlayFeed | null;
   /** Source-specific controls (the simulator's buttons). */
   control?(action: string, args: Record<string, unknown>): Promise<void> | void;
   status(): string;

@@ -1,0 +1,195 @@
+// deno test -A server/sources/play-feed.test.ts   Players using the One Fifteen mod: the feed against a stand-in site
+// (play-feed.fake.ts) that speaks the protocol with its example files: dropped lines, gaps, one song time for all.
+import { assert, assertAlmostEquals, assertEquals } from "jsr:@std/assert@1";
+import { type PlayBatch, readPlayBatch } from "../play.ts";
+import type { LiveState, OverlayData } from "../model.ts";
+import { BscsSource, type Match } from "./bscompstats.ts";
+import { PlayFeed } from "./play-feed.ts";
+import { batch, example, FakeModFeed, run } from "./play-feed.fake.ts";
+
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const wait = async (until: () => unknown, ms = 5000) => {
+  for (const end = Date.now() + ms; !until();) { assert(Date.now() < end, `never: ${until}`); await new Promise((r) => setTimeout(r, 10)); }
+};
+/** A feed connected to a stand-in site. */
+async function open(t: (site: FakeModFeed, feed: PlayFeed) => Promise<void>, matchId = "m1") {
+  const site = new FakeModFeed(matchId), feed = new PlayFeed(site.url, "bscs_test", matchId, () => {});
+  try { feed.start(); await wait(() => site.sockets.size); await t(site, feed); } finally { feed.stop(); await site.stop(); }
+}
+/** What an overlay page was sent. */
+function page() {
+  const got: (string | Uint8Array)[] = [];
+  const socket = { readyState: WebSocket.OPEN, bufferedAmount: 0, send: (x: string | Uint8Array) => got.push(x) };
+  return { got, socket, ws: socket as unknown as WebSocket, count: () => got.filter((x) => typeof x !== "string").length };
+}
+
+Deno.test({ name: "the protocol's own example files are understood", ...opts, async fn() {
+  await open(async (site, feed) => {
+    assertEquals(site.auth[0], "Bearer bscs_test");
+    assertEquals(site.watched[0], { type: "watch", matchId: "m1", have: [] } as never);
+    const json = (name: string) => JSON.parse(new TextDecoder().decode(example(name)));
+    feed.message(json("feed.watching.json"));
+    assertEquals(feed.run?.players.map((p) => p.id), ["p1", "p3"]);
+    feed.message(json("feed.numbers.json"));
+    assertEquals(feed.numbers("p1", 61.25), { time: 61.25, score: 402113, maxSoFar: 431250, combo: 118, misses: 2, finished: false });
+    assertEquals(feed.numbers("p1", 61).score, 0, "not before its time");
+    feed.batch(example("viewer.batch.bin"));
+    feed.message(json("feed.error.json"));
+    feed.message(json("feed.watching.nothing.json"));
+    assertEquals(feed.run, null);
+  });
+} });
+
+Deno.test({ name: "a dropped line: asked for from where it broke off, nothing missing and nothing twice, and the pages notice nothing", ...opts, async fn() {
+  await open(async (site, feed) => {
+    const t0 = Date.now() - 5000, p = page();
+    site.set(run({ startAt: t0 }));
+    for (let i = 0; i < 4; i++) for (const id of ["A1", "B1"]) site.push(id, batch(t0, i));
+    await wait(() => feed.numbers("B1", 100).time === 1);
+    feed.addPage(p.ws, {});
+    assertEquals(p.count(), 8);
+    site.down = true;
+    site.drop();
+    for (let i = 4; i < 8; i++) for (const id of ["A1", "B1"]) site.push(id, batch(t0, i));
+    await new Promise((r) => setTimeout(r, 200));
+    assertEquals(p.count(), 8);
+    site.down = false;
+    await wait(() => p.count() === 16);
+    assertEquals(site.watched.at(-1)!.have, [{ runId: "run1", playerId: "A1", next: 4 }, { runId: "run1", playerId: "B1", next: 4 }]);
+    // each player's batches in order, exactly as their game sent them
+    const mine = p.got.filter((x): x is Uint8Array => typeof x !== "string" && new TextDecoder().decode(x.subarray(2, 4)) === "B1").map((x) => readPlayBatch(x.subarray(4)) as PlayBatch);
+    assertEquals(mine.map((b) => b.seq), [0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+} });
+
+Deno.test({ name: "a page that comes back gets what it lacks; a slow page is not flooded; a new run starts afresh", ...opts, async fn() {
+  await open(async (site, feed) => {
+    const t0 = Date.now() - 5000, p = page(), slow = page();
+    site.set(run({ startAt: t0 }));
+    for (let i = 0; i < 6; i++) site.push("A1", batch(t0, i));
+    await wait(() => feed.numbers("A1", 100).time === 1.5);
+    feed.addPage(p.ws, { runId: "run1", have: { A1: 4, someone: 3 } });
+    assertEquals(JSON.parse(p.got[0] as string), { type: "run", runId: "run1", from: { A1: 4 } });
+    assertEquals(p.count(), 2);
+    slow.socket.bufferedAmount = 1e6;
+    feed.addPage(slow.ws, { runId: "an old run", have: { A1: 4 } });
+    assertEquals(slow.count(), 0);
+    slow.socket.bufferedAmount = 0;
+    await wait(() => slow.count() === 6);
+    site.set(run({ id: "run2", phase: "loading" }));
+    await wait(() => p.got.at(-1) === JSON.stringify({ type: "run", runId: "run2", from: {} }));
+    assertEquals(feed.numbers("A1", 100).score, 0);
+  });
+} });
+
+Deno.test("song time 0 is one moment for everyone: the buffer after the last player began", () => {
+  const feed = (players: Parameters<typeof run>[1], startAt = 100_000) => {
+    const f = new PlayFeed("ws://nowhere", "", "m1", () => {});
+    f.message({ type: "watching", matchId: "m1", run: run({ startAt }, players) });
+    return f;
+  };
+  const wrapped = (id: string, b: Uint8Array) => new Uint8Array([2, id.length, ...new TextEncoder().encode(id), ...b]);
+  const f = feed([{ id: "A1" }, { id: "B1" }]);
+  assertEquals(f.zeroAt(5000, 100_500), null, "nobody has begun");
+  f.batch(wrapped("A1", batch(100_040, 0)));
+  assertEquals(f.zeroAt(5000, 101_000), null, "B1's first batch may come yet");
+  f.batch(wrapped("B1", batch(100_300, 0)));
+  assertEquals(f.zeroAt(5000, 101_000), 105_300);
+  assertEquals([f.ahead("A1", 5000), f.ahead("B1", 5000)], [260, 0]);
+  assertEquals(f.zeroAt(9000, 101_000), 105_300, "settled: it never moves during the song");
+  // the same song time for both, whenever their data came
+  assertEquals(f.numbers("A1", 0.25).score, f.numbers("B1", 0.25).score);
+  // someone whose line is down at the start: not waited for longer than the buffer
+  const g = feed([{ id: "A1" }, { id: "B1", online: false }]);
+  g.batch(wrapped("A1", batch(100_000, 0)));
+  assertEquals(g.zeroAt(5000, 103_900), null);
+  assertEquals(g.zeroAt(5000, 104_100), 105_000);
+  // someone who is there and still loading: waited for, up to 20 s, and the others are seen from the start all the same
+  const h = feed([{ id: "A1" }, { id: "B1", state: "loading" }]);
+  h.batch(wrapped("A1", batch(100_000, 0)));
+  assertEquals(h.zeroAt(5000, 119_000), null);
+  assertEquals(h.zeroAt(5000, 120_100), 122_000);
+  // one who left before it began is not waited for; a buffer too short for the cuts is not used
+  const i = feed([{ id: "A1" }, { id: "B1", state: "left" }]);
+  i.batch(wrapped("A1", batch(100_000, 0)));
+  assertEquals(i.zeroAt(1000, 100_500), 104_000);
+});
+
+Deno.test("numbers belong to a song time; a player is over where their song is, not when the message came", () => {
+  const f = new PlayFeed("ws://nowhere", "", "m1", () => {});
+  f.message({ type: "watching", matchId: "m1", run: run({ startAt: 1000 }, [{ id: "A1" }, { id: "B1" }]) });
+  for (let i = 0; i < 8; i++) f.batch(new Uint8Array([2, 2, 65, 49, ...batch(1000, i, i === 7 ? { last: true, end: { end: "clear" } } : {})]));
+  assertEquals([f.numbers("A1", 1).score, f.numbers("A1", 1.6).score, f.numbers("A1", 50).score], [100, 150, 200]);
+  assertEquals([f.numbers("A1", 1.9).finished, f.numbers("A1", 2).finished], [false, true]);
+  // an older mod sends the quick numbers only
+  f.message({ type: "numbers", runId: "run1", players: [{ playerId: "B1", songTime: 1, score: 7, maxSoFar: 8, combo: 1, misses: 0 }] });
+  assertEquals([f.numbers("B1", 0.9).score, f.numbers("B1", 1.5).score, f.numbers("B1", 9).finished], [0, 7, false]);
+  f.message({ type: "watching", matchId: "m1", run: run({ startAt: 1000 }, [{ id: "A1", state: "finished" }, { id: "B1", state: "lost" }]) });
+  assertEquals([f.numbers("B1", 0.9).finished, f.numbers("B1", 9).finished], [false, true]);
+});
+
+/** The match source on a stub site, with the stand-in feed. */
+async function match(t: (x: { site: FakeModFeed; src: BscsSource; sent: OverlayData[]; live: (LiveState | null)[]; events: string[] }) => Promise<void>, m: Record<string, unknown>) {
+  const site = new FakeModFeed("m1");
+  const encoder = new TextEncoder();
+  const src = new BscsSource({ url: "http://site.invalid", match: "m1", feed: site.url, fetch: ((input: string) => {
+    if (String(input).endsWith("/events")) {
+      return Promise.resolve(new Response(new ReadableStream({ start: (c) => c.enqueue(encoder.encode(`event: match\ndata: ${JSON.stringify({ match: m })}\n\n`)) }), { headers: { "content-type": "text/event-stream" } }));
+    }
+    return Promise.resolve(String(input).endsWith("/me") ? Response.json({ key: { id: "k" } }) : new Response("{}", { status: 404 }));
+  }) as typeof fetch }, "key");
+  const sent: OverlayData[] = [], live: (LiveState | null)[] = [], events: string[] = [];
+  try {
+    await src.start((d) => sent.push(d), (e) => events.push(e.name), (l) => live.push(l));
+    await wait(() => site.sockets.size && sent.at(-1)?.map);
+    await t({ site, src, sent, live, events });
+  } finally { await src.stop(); await site.stop(); }
+}
+const theMatch = (extra: Record<string, unknown> = {}, start: unknown = null) => ({
+  id: "m1", name: "Final", state: "PLAYING", scoring: { mode: "ACCURACY", curve: null }, tournament: { name: "Cup", slug: "cup" },
+  format: { playersPerMap: 2, tiebreaker: "NONE", pickBanSequence: [] }, coinFlipWinnerId: "ta", winnerId: null,
+  teamA: { id: "ta", name: "Maroon", color: "#800", players: ["A1", "A2"].map((id) => ({ id, name: id, avatar: null, taPlatformId: `7${id}` })) },
+  teamB: { id: "tb", name: "White", color: "#fff", players: ["B1", "B2"].map((id) => ({ id, name: id, avatar: null, taPlatformId: `7${id}` })) },
+  pool: { maps: [] }, actions: [], pending: null, scoreboard: { a: 0, b: 0 },
+  plannedMaps: [{ order: 1, poolMapId: "p1", matchMapId: "mm1", map: { poolMapId: "p1", name: "Song", duration: 100, difficultyLabel: "Expert+" }, lineups: { ta: ["A1", "A2"], tb: ["B1", "B2"] }, scores: { ta: [], tb: [] }, goes: {}, scoresClosed: false, result: null, start }],
+  ...extra,
+}) as unknown as Match;
+const four = (...on: string[]) => ["A1", "A2", "B1", "B2"].map((id) => ({ id, state: on.includes(id) ? "playing" : "waiting", online: on.includes(id) }));
+
+Deno.test({ name: "a match on the mod: everyone's box and numbers from our feed, nothing to set", ...opts, async fn() {
+  await match(async ({ site, src, sent, live, events }) => {
+    assertEquals([sent.at(-1)!.playLive, sent.at(-1)!.taLive ?? null, live.at(-1) ?? null], [null, null, null]);
+    site.set(run({ phase: "loading" }, four().map((p) => ({ ...p, state: "loading", online: true }))));
+    await wait(() => live.at(-1)?.phase === "loading");
+    assertEquals(sent.at(-1)!.playLive, { a1: "A1", a2: "A2", b1: "B1", b2: "B2" });
+    const startAt = Date.now();
+    site.set(run({ startAt }, four("A1", "A2", "B1", "B2")));
+    await wait(() => live.at(-1)?.phase === "playing");
+    const now = live.at(-1)!;
+    assertEquals([now.duration, now.players!.a!.map((p) => p.playId), now.players!.b!.map((p) => p.playId)], [100, ["A1", "A2"], ["B1", "B2"]]);
+    assertAlmostEquals(now.startedAt!, startAt, 100);
+    assertEquals(src.playing()!.players, ["A1", "A2", "B1", "B2"]);
+    site.state("B2", { state: "finished" });
+    await wait(() => src.playing()?.players.length === 3);
+    site.set({ ...site.run!, phase: "done" });
+    await wait(() => live.at(-1) === null);
+    assertEquals(events.filter((e) => e === "songEnd").length, 1);
+    assertEquals(src.playing(), null);
+  }, theMatch() as unknown as Record<string, unknown>);
+} });
+
+Deno.test({ name: "players of both kinds: each from their own; a run of another map counts for nothing", ...opts, async fn() {
+  await match(async ({ site, sent, live }) => {
+    const ta = sent.at(-1)!.taLive!;
+    assertEquals([Object.keys(ta.players), sent.at(-1)!.playLive], [["a1", "a2", "b1", "b2"], null]);
+    site.set(run({ mapId: "p9", startAt: Date.now() }, four("A1", "B1")));
+    await new Promise((r) => setTimeout(r, 100));
+    assertEquals([sent.at(-1)!.taLive, sent.at(-1)!.playLive], [ta, null]);
+    site.set(run({ id: "run2", startAt: Date.now() }, four("A1", "B1")));
+    await wait(() => sent.at(-1)!.playLive);
+    assertEquals(sent.at(-1)!.playLive, { a1: "A1", b1: "B1" });
+    assertEquals(Object.keys(sent.at(-1)!.taLive!.players), ["a2", "b2"]);
+    await wait(() => live.at(-1)?.phase === "playing");
+    assertEquals([live.at(-1)!.players!.a!.map((p) => p.playId), live.at(-1)!.players!.b!.map((p) => p.playId)], [["A1", undefined], ["B1", undefined]]);
+  }, theMatch({ taMode: true, ta: { host: "h", port: 1 } }, { requestedAt: "r1", status: { phase: "playing", startedAt: new Date().toISOString(), players: ["A2", "B2"].map((playerId) => ({ playerId, state: "playing" })) } }) as unknown as Record<string, unknown>);
+} });

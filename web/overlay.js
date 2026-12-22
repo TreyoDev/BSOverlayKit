@@ -2,6 +2,7 @@
 import { Scene } from "/engine/scene.js";
 import { makeBoard } from "/engine/board.js";
 import { makeVoices } from "/engine/voices.js";
+import { makePlay } from "/engine/play.js";
 import { viewerSettings } from "/engine/viewer-settings.js";
 
 const params = new URLSearchParams(location.search);
@@ -279,13 +280,15 @@ function replayLink(src) {
   try {
     const q = new URL(src).searchParams;
     if (q.get("taLive")) return { taLive: q.get("taLive"), ...(Number(q.get("taDelay")) > 0 ? { taDelay: Number(q.get("taDelay")) } : {}) };      // a player's TA live replay (see "live replays" below)
+    if (q.get("play")) return { play: q.get("play"), taDelay: Number(q.get("taDelay")) || 0 };       // the same for one using the One Fifteen mod (engine/play.js)
     if (q.get("scoreIdBL")) return { scoreIdBL: q.get("scoreIdBL") };
     if (q.get("scoreId")) return { scoreId: q.get("scoreId") };
     if (q.get("replayUrl")) return { replayUrl: q.get("replayUrl") };
   } catch {}
   return null;
 }
-const linkKey = (l) => (l ? l.taLive ?? l.scoreIdBL ?? l.scoreId ?? l.replayUrl ?? "" : "");
+const isLive = (l) => !!(l?.taLive || l?.play);
+const linkKey = (l) => (l?.play ? `play:${l.play}` : l ? l.taLive ?? l.scoreIdBL ?? l.scoreId ?? l.replayUrl ?? "" : "");
 
 function feedSrc(id, st) {
   const name = id.slice(5);
@@ -361,15 +364,16 @@ function load(f, link) {
   f.want = link;
   f.token = ++loadToken;
   f.v = null; f.reported = false; f.camSent = ""; f.vol = 0; f.sent = -1;
-  f.isLive = !!link.taLive; f.live = null; f.preloaded = "";
+  f.isLive = isLive(link); f.live = null; f.preloaded = "";
   f.el.classList.remove("ready");
   sendLoad(f);
 }
 function sendLoad(f) {
   if (!f.alive || !f.want) return;
   f.loadSentAt = performance.now();
-  tell(f, { type: "msu:load", token: f.token, ...f.want });
-  plog(`${fname(f)}: load ${f.want.taLive ? `live replay of ${f.want.taLive}` : f.want.scoreIdBL ? `BeatLeader ${f.want.scoreIdBL}` : f.want.scoreId ? `ScoreSaber ${f.want.scoreId}` : "a replay file"} · scene ${active}`);
+  tell(f, { type: "msu:load", token: f.token, ...f.want, ...(f.want.play ? { play: true } : {}) });
+  if (f.want.play) play.fresh(f);
+  plog(`${fname(f)}: load ${isLive(f.want) ? `live replay of ${f.want.taLive ?? f.want.play}` : f.want.scoreIdBL ? `BeatLeader ${f.want.scoreIdBL}` : f.want.scoreId ? `ScoreSaber ${f.want.scoreId}` : "a replay file"} · scene ${active}`);
 }
 
 /** Holes → viewers: keep what's right, move viewers that already have a wanted replay, load the rest, preload spares. */
@@ -386,11 +390,11 @@ function updateFeeds(st) {
   for (const id of ids) {
     const w = feedSrc(id, st);
     if (w.src) wanted[id] = { ...w, link: replayLink(w.src) };
-    if (wanted[id]?.link?.taLive) wanted[id].clock = null;        // live: the viewer follows the player, not our clock
+    if (isLive(wanted[id]?.link)) wanted[id].clock = null;        // live: the viewer follows the player, not our clock
     // A live hole keeps its player's last frame for a moment after the data stops naming it (the song is over and
     // the map closed: the next map has no lineup yet). The scene is about to change; without this the boxes went
     // see-through on Match before it did.
-    if (wanted[id]?.link?.taLive) lastLive[id] = { w: wanted[id], lostAt: 0 };
+    if (isLive(wanted[id]?.link)) lastLive[id] = { w: wanted[id], lostAt: 0 };
     else if (!wanted[id] && lastLive[id]) {
       const l = lastLive[id];
       l.lostAt ||= performance.now();
@@ -443,7 +447,7 @@ function assignViewers() {
   const rank = (id) => (id === "feed:next" ? 2 : id === "feed:main" ? 1 : 0);
   // A live match keeps one viewer more: its players' viewers must already be connected and waiting when the song
   // starts, while the playlist's replay still plays on Getting Ready.
-  const poolMax = POOL + (Object.values(wanted).some((w) => w.link?.taLive) ? 1 : 0);
+  const poolMax = POOL + (Object.values(wanted).some((w) => isLive(w.link)) ? 1 : 0);
   // what other scenes will show: a match's players first, the playlist's paused replay last
   const later = Object.keys(wanted).filter((id) => wanted[id].link && !visible.has(id))
     .sort((x, y) => rank(x) - rank(y));
@@ -472,10 +476,12 @@ function assignViewers() {
     if (f) bind(f, id);
   }
   for (const f of pool) if (!taken.has(f)) { f.hole = null; f.name = ""; f.clock = null; f.replayId = null; }
+  play.update(pool.filter((f) => f.want?.play && f.hole));
   layoutFeeds(visible);
 }
 
 const tell = (f, msg) => { try { f.ifr?.contentWindow?.postMessage(MULTI ? { ...msg, tile: f.tile } : msg, f.origin); } catch {} };
+const play = makePlay({ key, tell });
 /** Multiview: where each tile goes (shown holes whose replay is in), in the tiles page's own pixels. */
 let tilesSent = "";
 function sendTiles() {
@@ -542,7 +548,7 @@ function syncToClock(f) {
 setInterval(() => {
   for (const f of pool) {
     if (!f.alive) continue;
-    if (f.want && !f.v && performance.now() - f.loadSentAt > 8_000) { plog(`${fname(f)}: its load did not answer in 8 s, asked again`); sendLoad(f); }   // a load that never answered
+    if (f.want && !f.v && !(f.want.play && f.live) && performance.now() - f.loadSentAt > 8_000) { plog(`${fname(f)}: its load did not answer in 8 s, asked again`); sendLoad(f); }   // a load that never answered
     // Three levels go to each viewer. Its whole output fades in and out as its hole comes on stream and leaves it
     // (masterVolume). The MUSIC has the panel mixer's level on top: the music slider times the level of the scene
     // that is on (songVolume). The HITSOUNDS have their own slider, times the same scene level (hitsoundVolume): a
@@ -661,6 +667,7 @@ window.addEventListener("message", (e) => {
     f.el.classList.toggle("ready", liveReady(f));
     if (MULTI) sendTiles();
     liveSync();
+    placePlay();
   }
   if (e.data.type === "msu:ended" && f.replayId && f.v) report({ id: f.replayId, ended: true });
   if (e.data.type === "msu:ended") plog(`${fname(f)}: its replay reached the end`);
@@ -675,6 +682,8 @@ window.addEventListener("message", (e) => {
 // until there is a picture. What we add: the map fetched ahead (msu:preload), and all viewers of a match on the same
 // beat (msu:liveSync): players start a song a few tens of ms apart, so once every viewer is watching, the latest
 // song start among them is sent to all, once per song.
+// Players using the One Fifteen mod: engine/play.js. Among themselves the server lines them up; in a match with players
+// of both kinds they take part here like the others (the two servers' clocks are taken to agree).
 let liveFreezes = 0;                                   // times a live viewer ran dry since this page opened
 const liveReady = (f) => ["buffering", "watching", "paused", "ended"].includes(f.live?.status);
 let liveSynced = "", liveReported = "", liveFirstStart = 0, liveFirstSong = "", liveCommon = 0;
@@ -683,8 +692,8 @@ let liveSynced = "", liveReported = "", liveFirstStart = 0, liveFirstSong = "", 
  *  paused); one who never starts is left out after 20 s, and the others are then held back far enough that the
  *  song is still seen from its start. */
 function liveSync() {
-  const fs = pool.filter((f) => f.isLive && f.hole);
-  if (!fs.length) return;
+  const fs = pool.filter((f) => f.isLive && f.hole).map((f) => (f.want.play && f.live && state?.play ? { ...f, live: playAsLive(f.live) } : f));
+  if (!fs.some((f) => f.want.taLive)) return;
   const started = fs.filter((f) => ["buffering", "watching"].includes(f.live?.status) && f.live.streamId != null && Number(f.live.songStartServerMs) > 0);
   if (!started.length) return;
   // lined up and reported for this song: a player who only starts now follows their own start (no jump on air)
@@ -720,6 +729,19 @@ function liveSync() {
   const offsets = Object.fromEntries(started.map((f) => [String(f.hole).replace(/^feed:/, ""), Math.max(0, Math.round(common - Number(f.live.songStartServerMs)))]));
   ws?.readyState === 1 && ws.send(JSON.stringify({ type: "liveAligned", song, inMs, offsets }));
   plog(`live replays in step: song time 0 on screen in ${inMs} ms`);
+}
+/** What a viewer of the One Fifteen kind says, as the others say it: it follows whatever start it is given at once. */
+function playAsLive(live) {
+  const { delay } = state.play, now = live.at + play.offset(state.play);
+  return { ...live, delayMs: delay, syncedTo: liveCommon, targetSongTime: (now - liveCommon - delay) / 1000 };
+}
+/** Where song time 0 is for those viewers: the server's word, or the start all live viewers were just put on. */
+function placePlay() {
+  const p = state?.play;
+  if (!p) return;
+  const mixed = pool.some((f) => f.hole && f.want?.taLive);
+  const at = mixed ? (liveSynced.includes(p.runId) ? liveCommon + p.delay : null) : p.zeroAt;
+  if (at !== null) play.zero(p.runId, at, play.offset(p));
 }
 
 /**
@@ -799,7 +821,7 @@ function connect() {
     if (m.type === "boardAppend") return whiteboard.append(m.id, m.points);
     if (m.type === "state") {
       loadHsv(m.hsv || "", m.designVersion);
-      if (m.now) clockOffset = m.now - Date.now();
+      if (m.now) { clockOffset = m.now - Date.now(); play.clock(m.now); }
       state = m;
       voices?.levels(m.show?.mix);
       if (designVersion !== m.designVersion) {
@@ -807,6 +829,7 @@ function connect() {
         loading = loadDesign();
       }
       await loading;
+      placePlay();
       try { apply(m); } catch (err) { showError(`render: ${err.message}`); }
     }
     if (m.type === "design") { designVersion = m.version; loading = loadDesign(); }

@@ -121,3 +121,16 @@ mixer, playlist), which match is followed, cached covers. Scene designs are in t
 `design/` or `overlay.yaml`.
 
 Updating: `git pull && docker compose up -d --build`.
+
+## 7. Players using the One Fifteen mod
+
+Nothing to set. The overlay's server listens to the site's own live feed (`/mod/watch` on `BSCS_URL`, with `BSCS_KEY`)
+for the match it follows. A player who is in the run of the map in hand there gets their picture and numbers from it;
+in a TA match everyone else keeps coming from TA. A site without the feed changes nothing.
+
+All of them show the same song time: song time 0 goes up `liveDelay` plus the stream delay after the last player began.
+A line that is down for up to 2 s less than that is filled in unseen. Longer, and that player's picture stands still, the
+others go on, and it comes back in at the others' song time. Raise the stream delay in the panel for more room.
+
+To see it without the game: `tools/fake-mod-match.ts` (a stand-in site and feed that plays replay files, with lines that
+drop when told).

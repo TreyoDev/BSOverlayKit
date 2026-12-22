@@ -191,7 +191,8 @@ set on air in one step with the normal crossfade, **Discard** throws it away.
 `stagedDiffers`. `tools/act.sh '<json>'` is a shortcut for the POST.
 
 Environment: `PORT`, `HOST`, `HOST_CODE`, `OVERLAY` (another config file), `KIT_DATA`, `KIT_SOURCE`, and for the
-BSCompStats source `BSCS_URL` / `BSCS_TOURNAMENT` / `BSCS_KEY`; `CHROVIEWER_URL` (the replay viewer as the browser
+BSCompStats source `BSCS_URL` / `BSCS_TOURNAMENT` / `BSCS_KEY` (and `BSCS_MOD_URL`, only where the One Fifteen
+mod's live feed is not at `/mod/watch` on the site's address); `CHROVIEWER_URL` (the replay viewer as the browser
 reaches it). The rest are in `.env.example` and `DEPLOY.md`.
 
 ---

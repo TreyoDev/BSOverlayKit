@@ -4,9 +4,10 @@
 //      OVERLAY (the settings file, default overlay.yaml; e.g. OVERLAY=overlay.starter.yaml for the starter scenes),
 //      KIT_DATA (runtime state folder, default data; must be allowed for writing, see run.sh)
 import { parse as parseYaml } from "jsr:@std/yaml@1";
-import { TUG_FULL, fmtTime, nextUp, scoreBar, sideFigures, withClocks, type DataSource, type EventMsg, type LiveState, type OverlayData, type ShowState, type StagedShow } from "./model.ts";
+import { TUG_FULL, fmtTime, nextUp, scoreBar, sideFigures, withClocks, type DataSource, type EventMsg, type LivePlayer, type LiveState, type OverlayData, type ShowState, type StagedShow } from "./model.ts";
 import { SimSource, type SimOptions } from "./sources/sim.ts";
 import { BscsSource, type BscsOptions } from "./sources/bscompstats.ts";
+import type { PlayFeed } from "./sources/play-feed.ts";
 import { RehearsalSource, type Seed } from "./sources/rehearsal.ts";
 import { emptyPlaylist, PlaylistControl, position, withSides } from "./playlist.ts";
 
@@ -71,7 +72,7 @@ async function loadConfig() {
     // the start script points a test stack somewhere else without editing this file
     const e = (k: string) => Deno.env.get(k) || undefined;
     config.source = e("KIT_SOURCE") ?? config.source;
-    config.bscompstats = { ...config.bscompstats, url: e("BSCS_URL") ?? config.bscompstats.url, tournament: e("BSCS_TOURNAMENT") ?? config.bscompstats.tournament };
+    config.bscompstats = { ...config.bscompstats, url: e("BSCS_URL") ?? config.bscompstats.url, tournament: e("BSCS_TOURNAMENT") ?? config.bscompstats.tournament, feed: e("BSCS_MOD_URL") };
     configError = "";
   } catch (e) {
     configError = `${CONFIG_FILE}: ${(e as Error).message}`;
@@ -247,7 +248,7 @@ const startSource = (s: Source) => {
     // Live numbers (scores, accuracy, combo, misses) are held back as far as the live replays are: a viewer shows its
     // player `liveDelay` behind, so numbers put up as they arrive ran ahead of the picture (a miss counted on screen
     // seconds before the player was seen to miss). Less the fifth of a second the numbers take to get here.
-    (l) => { if (mine()) { const at = Date.now(); setTimeout(() => { if (mine()) setLive(inStep(l, at)); }, liveNumbersDelay() + heldBack(l)); } },
+    (l) => { if (mine()) { const at = Date.now(); setTimeout(() => { if (mine()) setLive(inPicture(inStep(l, at))); }, liveNumbersDelay() + heldBack(l)); } },
   );
 };
 /** The scene that was on when test mode came on: put back when it goes off. */
@@ -337,13 +338,13 @@ function testVideos(wanted: (string | null)[]): string[] {
 function viewerDelay(): number {
   return Math.min(VIEWER_MAX_DELAY_MS, config.liveDelay + Math.max(0, show.streamDelayMs));
 }
-/** How long live numbers wait: as long as the pictures while the match's videos are live TA replays, else the stream delay. */
+/** How long live numbers wait: as long as the pictures while the match's videos are live replays, else the stream delay. */
 // `liveData` is the site's word as it arrives, not as shown: the map closing (all scores in) takes its TA players away
 // while the song's last numbers are still waiting to go up. Dropping to the stream delay then put them up out of order
 // and up to 5 s early (rig B5: a held-back player's final score 2 s before their picture, flickering), so the TA
 // delay is kept for a minute after the last time the match had TA players.
 function liveNumbersDelay(): number {
-  if (!!liveData?.taLive && Object.keys(liveData.taLive.players ?? {}).length > 0) taLiveSeenAt = Date.now();
+  if (taLiveOn()) taLiveSeenAt = Date.now();
   const viaTa = Date.now() - taLiveSeenAt < 60_000;
   return viaTa ? Math.max(0, viewerDelay() - 200) : Math.max(0, show.streamDelayMs);
 }
@@ -438,10 +439,55 @@ function putScene(scene: string, fadeMs: number | undefined, by: string) {
 // been let go, and then says when song time 0 will be on screen (`liveAligned`). Players are not always started
 // together in the room (2026-12-20: two pairs 10+ s apart); the pictures are, and so is the Match scene, which comes
 // up right at song time 0. Each player's numbers are held back by how far ahead of the latest starter they are.
-/** True while the match's video boxes are TA live replays. */
+// Players using the One Fifteen mod need none of that among themselves: this server knows when each began and what song
+// time every picture and number is for (sources/play-feed.ts), so it settles song time 0 for all of them and tells the
+// pages. Only when a match has players of both kinds do the pages line them up with each other, as above.
+/** True while the match's video boxes are live replays, of either kind. */
 function taLiveOn(): boolean {
-  return !!liveData?.taLive && Object.keys(liveData.taLive.players ?? {}).length > 0;
+  return taHoles().length > 0 || modHoles().length > 0;
 }
+function taHoles(): string[] { return Object.keys(liveData?.taLive?.players ?? {}); }
+function modHoles(): string[] { return Object.keys(liveData?.playLive ?? {}); }
+/** Song time 0 of the One Fifteen run on screen, in this server's time. Null while it is not settled. */
+function playZero(feed: PlayFeed): number | null {
+  if (feed.run && aligned?.song.includes(feed.run.id)) return aligned.zeroAt;
+  const zero = feed.zeroAt(viewerDelay());
+  // (players of both kinds: the pages say it. With no page open nobody does, and the numbers go on without)
+  return zero === null || (taHoles().length && Date.now() + feed.clock < zero + 25_000) ? null : zero - feed.clock;
+}
+/** Live numbers with those of players using the One Fifteen mod looked up for the song time that is on screen. */
+function inPicture(l: LiveState | null): LiveState | null {
+  const feed = source.feed?.();
+  if (!feed || l?.phase !== "playing" || !l.players) return l;
+  const zero = playZero(feed), time = zero === null ? -1 : (Date.now() - zero) / 1000 * feed.rate;
+  let any = false;
+  const at = (p: LivePlayer): LivePlayer => {
+    if (!p.playId || p.runId !== feed.run?.id) return p;      // (a run after it is on its way: the last numbers stay)
+    any = true;
+    const n = feed.numbers(p.playId, time);
+    return { playId: p.playId, runId: p.runId, score: n.score, acc: n.maxSoFar ? n.score / n.maxSoFar : null, combo: n.combo, misses: n.misses, finished: time > 0 && n.finished };
+  };
+  const players = { a: l.players.a?.map(at), b: l.players.b?.map(at) };
+  return any ? { ...l, players, time: Math.max(0, Math.min(time, Number(l.duration) || time)) } : l;
+}
+/** What the pages have to know to place those players' pictures (web/engine/play.js). */
+function playMsg() {
+  const feed = source.feed?.();
+  if (!feed?.run || !modHoles().length) return null;
+  return { runId: feed.run.id, zeroAt: taHoles().length ? null : feed.zeroAt(viewerDelay()), clock: feed.clock, delay: viewerDelay() };
+}
+let playSaid = "";
+setInterval(() => {
+  const feed = source.feed?.();
+  if (!feed?.run || !modHoles().length) return;
+  const zero = playZero(feed), run = feed.run.id;
+  if (zero !== null && !taHoles().length && !aligned?.song.includes(run)) {
+    say(`One Fifteen run ${run}: song time 0 on screen in ${Math.round(zero - Date.now())} ms`);
+    setAligned(`mod:${run}`, zero, Object.fromEntries(Object.entries(liveData!.playLive!).map(([hole, id]) => [hole, feed.ahead(id, viewerDelay())])));
+  }
+  if (playSaid !== `${run} ${zero}`) { playSaid = `${run} ${zero}`; dirty = true; }
+  if (live?.phase === "playing") setLive(inPicture(live));
+}, 200);
 let zeroWaiters: { run: () => void; timer: ReturnType<typeof setTimeout> }[] = [];
 /** How long a rule waits for the pages to line the replays up before it switches anyway. */
 const ALIGN_GIVE_UP_MS = 45_000;
@@ -480,8 +526,11 @@ function onAligned(m: { song?: unknown; inMs?: unknown; offsets?: unknown }, pag
       if (/^[ab]\d?$/.test(hole) && Number.isFinite(ms) && ms >= 0 && ms <= 60_000) offsets[hole] = Math.round(ms);
     }
   }
-  aligned = { song, zeroAt: Date.now() + inMs, offsets };
   say(`page ${page}: live replays in step, song time 0 on screen in ${Math.round(inMs)} ms; ahead of the latest start: ${Object.entries(offsets).map(([h, ms]) => `${h} ${(ms / 1000).toFixed(1)} s`).join(", ") || "-"}`);
+  setAligned(song, Date.now() + inMs, offsets);
+}
+function setAligned(song: string, zeroAt: number, offsets: Record<string, number>) {
+  aligned = { song, zeroAt, offsets };
   const ws = zeroWaiters; zeroWaiters = [];
   for (const w of ws) { pendingSwitches = pendingSwitches.filter((x) => x !== w.timer); clearTimeout(w.timer); w.run(); }
 }
@@ -496,7 +545,7 @@ setInterval(() => {
   const t = Date.now() - liveNumbersDelay();
   if (t < lastLiveIn.at + 300 || t > lastLiveIn.at + Math.max(...Object.values(aligned.offsets)) + 1000) return;
   if (live?.phase !== "playing") return;
-  setLive(inStep(lastLiveIn.l, t, false));
+  setLive(inPicture(inStep(lastLiveIn.l, t, false)));
 }, 250);
 /**
  * The song is over (live goes back to nothing, or on to the next load): held back as far as the player shown furthest
@@ -504,7 +553,8 @@ setInterval(() => {
  */
 function heldBack(l: LiveState | null): number {
   if (l?.phase === "playing") { alignedSongSeconds = Number(l.duration) || alignedSongSeconds; return 0; }
-  return syncHold();
+  // (a run is over once its last result is in, a moment after the song; its last picture must have been up by then)
+  return syncHold() + (l === null && modHoles().length ? 700 : 0);
 }
 /** How far the furthest-held player is shown behind their real play, while this song's alignment holds (else 0). */
 function syncHold(): number {
@@ -644,6 +694,8 @@ function relayVoice(data: ArrayBuffer) {
   if (show.discord!.hidden.includes(id)) return;       // in the channel, not a caster: not heard either
   for (const ws of voiceTo) if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 256_000) ws.send(b);
 }
+const MAX_PLAY_PAGES = 60;                    // the same for the players' pictures (/ws/play): each takes 16 KB/s, and a song's worth at once
+let playPages = 0;
 const MAX_OVERLAYS = 200;                     // watching needs no key, so there is a ceiling
 // ------------------------------------------------------------------ live gameplay (TA bridge / mock TA)
 /** Live gameplay changed: from the `live` action (tools, the old TA bridge) or from the source (BSCompStats in TA mode). */
@@ -674,6 +726,9 @@ function setLive(a: any) {
 const followedMatch = () => ((source as any).panel?.()?.following as string | undefined) ?? "";
 /** A TA-mode match's video holes: a replay viewer following each lineup player's live replay. */
 function withTaFeeds(d: OverlayData | null): OverlayData | null {
+  // (the One Fifteen mod: a viewer the page hands the player's batches to, see web/engine/play.js)
+  const play = liveData?.playLive ?? d?.playLive;
+  if (d && play) d = { ...d, feeds: { ...Object.fromEntries(Object.entries(play).map(([hole, id]) => [hole, `${VIEWER}/?${new URLSearchParams({ play: id, taDelay: String(viewerDelay()), hideUI: "true" })}`])), ...(d.feeds ?? {}) } };
   if (!d?.taLive) return d;
   // Who is playing is taken as it stands now, not stream-delay ago: a viewer only has what its player did since it
   // connected, so it must be open before the song starts to have the delay's worth of it when the scene comes up.
@@ -681,6 +736,7 @@ function withTaFeeds(d: OverlayData | null): OverlayData | null {
   const relay = TA_RELAY || ta.relay;
   const feeds = Object.fromEntries(Object.entries(ta.players).map(([hole, id]) =>
     [hole, `${VIEWER}/?${new URLSearchParams({ taLive: `/ta-live/${relay}/u/${id}`, taDelay: String(viewerDelay()), hideUI: "true" })}`]));
+  if (play) for (const hole of Object.keys(play)) delete feeds[hole];
   return { ...d, feeds: { ...feeds, ...(d.feeds ?? {}) } };
 }
 /**
@@ -846,6 +902,7 @@ const stateMsg = (staged = false) => ({
   // the HitScoreVisualizer config for the replay viewers' flying hit scores: a file in design/ (overlay.yaml `hsv:`)
   hsv: config.hsv,
   viewerPattern: VIEWER_PATTERN.includes("{n}") ? VIEWER_PATTERN : "",
+  play: playMsg(),
 });
 const panelMsg = async () => ({
   ...stateMsg(), staging: !!show.staging, staged: show.staged ? { ...stagedView(), playlist: undefined, staged: undefined } : null,
@@ -1309,6 +1366,29 @@ Deno.serve({ port: PORT, hostname: HOST }, async (req, info) => {
         playlist.viewer(m.id, { ready: m.ready === true, duration: m.duration, ended: m.ended === true }, trusted.has(socket));
       } catch { /* ignore */ }
     };
+    return response;
+  }
+  // the live pictures of players using the One Fifteen mod, for the page's replay viewers (web/engine/play.js)
+  if (p === "/ws/play" && upgrade) {
+    const known = same(url.searchParams.get("key") ?? "", secrets.overlayKey) || !!(await who(req));
+    if (!known && playPages >= MAX_PLAY_PAGES) return new Response("too many viewers", { status: 503 });
+    const { socket, response } = Deno.upgradeWebSocket(req);
+    let leave: (() => void) | null = null, feed: PlayFeed | null = null, said: Record<string, unknown> | null = null;
+    // (the feed is another one when another match is followed)
+    const join = () => {
+      const now = source.feed?.() ?? null;
+      if (!said || now === feed) return;
+      leave?.();
+      leave = now?.addPage(socket, feed ? {} : said) ?? null;
+      feed = now;
+    };
+    const look = setInterval(join, 500);
+    socket.onopen = () => { playPages++; };
+    socket.onmessage = (e) => {
+      if (said || typeof e.data !== "string" || e.data.length > 5000) return;
+      try { said = JSON.parse(e.data) ?? {}; join(); } catch { socket.close(); }
+    };
+    socket.onclose = () => { playPages--; clearInterval(look); leave?.(); };
     return response;
   }
   if (p === "/ws/bot" && upgrade) {

@@ -1,0 +1,16 @@
+{
+  "type": "watch",
+  "matchId": "m1",
+  "have": [
+    {
+      "runId": "run_0000000000000000000001",
+      "playerId": "p1",
+      "next": 412
+    },
+    {
+      "runId": "run_0000000000000000000001",
+      "playerId": "p3",
+      "next": 0
+    }
+  ]
+}

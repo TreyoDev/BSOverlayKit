@@ -1,0 +1,18 @@
+{
+  "type": "numbers",
+  "at": 1767999661250,
+  "runId": "run_0000000000000000000001",
+  "players": [
+    {
+      "playerId": "p1",
+      "songTime": 61.25,
+      "score": 402113,
+      "maxSoFar": 431250,
+      "combo": 118,
+      "misses": 2,
+      "health": 0.93,
+      "failed": false,
+      "paused": false
+    }
+  ]
+}

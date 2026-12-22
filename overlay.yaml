@@ -19,6 +19,8 @@ hsv: msu/MSU-HSV.json
 # 5 s since 2026-12-19: at 2.5 s one player's data came too late and their box froze four times a second for whole
 # songs. Everyone is shown the same 5 s behind (the players stay in step: that is what the VOD is compared by). The
 # server's log says how far ahead of the picture each viewer's data was when it ran dry ("data … ahead").
+# The same for players using the One Fifteen mod (never less than 4 s for them): a line that is down for up to 2 s less
+# than this, plus the panel's stream delay, is not seen (DEPLOY.md, 7).
 liveDelay: 5000ms
 
 # Scenes, in the order the panel shows them. svg: is the file in design/ without .svg.

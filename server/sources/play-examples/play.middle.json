@@ -1,0 +1,323 @@
+{
+  "runId": "run_0000000000000000000001",
+  "seq": 7,
+  "last": false,
+  "at": 1767999602000.25,
+  "from": 1.75,
+  "to": 2.0,
+  "fps": 72,
+  "begin": null,
+  "poses": [
+    {
+      "time": 1.75,
+      "head": {
+        "position": [
+          0.0,
+          1.72,
+          0.05
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "left": {
+        "position": [
+          -0.3,
+          1.1,
+          0.4
+        ],
+        "rotation": [
+          0.1000091555528428,
+          -0.1999877925962096,
+          0.2999969481490524,
+          0.9273659474471266
+        ]
+      },
+      "right": {
+        "position": [
+          0.3,
+          1.1,
+          0.4
+        ],
+        "rotation": [
+          -0.500015259254738,
+          0.500015259254738,
+          -0.500015259254738,
+          0.500015259254738
+        ]
+      }
+    },
+    {
+      "time": 1.7667,
+      "head": {
+        "position": [
+          0.01,
+          1.72,
+          0.05
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "left": {
+        "position": [
+          -0.3,
+          1.1,
+          0.4
+        ],
+        "rotation": [
+          0.1000091555528428,
+          -0.1999877925962096,
+          0.2999969481490524,
+          0.9273659474471266
+        ]
+      },
+      "right": {
+        "position": [
+          0.3,
+          1.1,
+          0.4
+        ],
+        "rotation": [
+          -0.500015259254738,
+          0.500015259254738,
+          -0.500015259254738,
+          0.500015259254738
+        ]
+      }
+    },
+    {
+      "time": 2.0,
+      "head": {
+        "position": [
+          0.02,
+          1.72,
+          0.05
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "left": {
+        "position": [
+          -0.3,
+          1.1,
+          0.4
+        ],
+        "rotation": [
+          0.1000091555528428,
+          -0.1999877925962096,
+          0.2999969481490524,
+          0.9273659474471266
+        ]
+      },
+      "right": {
+        "position": [
+          0.3,
+          1.1,
+          0.4
+        ],
+        "rotation": [
+          -0.500015259254738,
+          0.500015259254738,
+          -0.500015259254738,
+          0.500015259254738
+        ]
+      }
+    }
+  ],
+  "notes": [
+    {
+      "time": 1.8,
+      "noteTime": 1.8125,
+      "end": "good",
+      "colorType": 1,
+      "lineIndex": 2,
+      "lineLayer": 0,
+      "cutDirection": 1,
+      "scoringType": 1,
+      "gameplayType": 0,
+      "cut": {
+        "saberType": 1,
+        "speedOk": true,
+        "directionOk": true,
+        "saberTypeOk": true,
+        "tooSoon": false,
+        "saberSpeed": 32.0,
+        "saberDirection": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "timeDeviation": 0.015625,
+        "directionDeviation": -2.5,
+        "point": [
+          0.5,
+          1.0,
+          0.75
+        ],
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "distanceToCenter": 0.125,
+        "angle": 0.25,
+        "before": 1.0,
+        "after": 0.875
+      }
+    },
+    {
+      "time": 1.6,
+      "noteTime": 1.625,
+      "end": "bad",
+      "colorType": 0,
+      "lineIndex": 1,
+      "lineLayer": 2,
+      "cutDirection": 8,
+      "scoringType": 1,
+      "gameplayType": 0,
+      "cut": {
+        "saberType": 1,
+        "speedOk": true,
+        "directionOk": false,
+        "saberTypeOk": false,
+        "tooSoon": false,
+        "saberSpeed": 32.0,
+        "saberDirection": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "timeDeviation": 0.015625,
+        "directionDeviation": -2.5,
+        "point": [
+          0.5,
+          1.0,
+          0.75
+        ],
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "distanceToCenter": 0.125,
+        "angle": 0.25,
+        "before": 0.0,
+        "after": 0.0
+      }
+    },
+    {
+      "time": 1.95,
+      "noteTime": 1.8125,
+      "end": "miss",
+      "colorType": 0,
+      "lineIndex": 1,
+      "lineLayer": 0,
+      "cutDirection": 0,
+      "scoringType": 1,
+      "gameplayType": 0,
+      "cut": null
+    },
+    {
+      "time": 1.9,
+      "noteTime": 1.9375,
+      "end": "bomb",
+      "colorType": -1,
+      "lineIndex": 0,
+      "lineLayer": 0,
+      "cutDirection": 9,
+      "scoringType": 0,
+      "gameplayType": 1,
+      "cut": null
+    },
+    {
+      "time": 1.99,
+      "noteTime": 2.0,
+      "end": "good",
+      "colorType": 1,
+      "lineIndex": 1003,
+      "lineLayer": -2,
+      "cutDirection": 4,
+      "scoringType": 5,
+      "gameplayType": 3,
+      "cut": {
+        "saberType": 1,
+        "speedOk": true,
+        "directionOk": true,
+        "saberTypeOk": true,
+        "tooSoon": false,
+        "saberSpeed": 32.0,
+        "saberDirection": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "timeDeviation": 0.015625,
+        "directionDeviation": -2.5,
+        "point": [
+          0.5,
+          1.0,
+          0.75
+        ],
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "distanceToCenter": 0.125,
+        "angle": 0.25,
+        "before": 1.0,
+        "after": 0.875
+      }
+    }
+  ],
+  "numbers": [
+    {
+      "time": 1.8,
+      "score": 115,
+      "maxSoFar": 115,
+      "combo": 1,
+      "misses": 0,
+      "energy": 0.5100022888532845,
+      "multiplier": 1,
+      "progress": 0.5019607843137255,
+      "failed": false
+    },
+    {
+      "time": 1.95,
+      "score": 4294967295,
+      "maxSoFar": 4294967295,
+      "combo": 65535,
+      "misses": 65535,
+      "energy": 1.0,
+      "multiplier": 8,
+      "progress": 1.0,
+      "failed": true
+    }
+  ],
+  "walls": [
+    {
+      "time": 1.97,
+      "wallTime": 1.875,
+      "duration": 0.5,
+      "lineIndex": 3,
+      "lineLayer": 0,
+      "width": 1,
+      "height": 5,
+      "energy": 0.25
+    }
+  ],
+  "heights": [],
+  "pauses": [],
+  "end": null
+}

@@ -1,179 +1,148 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Overlay panel</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Overlay panel</title>
 <link rel="stylesheet" href="/panel.css"></head>
-<body>
-<header><h1>Overlay panel</h1><span class="pill" id="conn">offline</span><span class="muted" id="src"></span><div class="spacer"></div><span id="who"></span>
-  <label class="stage-toggle" title="Like OBS's Studio Mode: set up the next scene and its texts, look at it, then put it on air in one step"><input type="checkbox" id="staging"> Staging: preview changes before they go on air</label></header>
-<div id="stageBar" style="display:none">
-  <b>STAGING</b><span id="stageWhat"></span><span class="spacer"></span>
-  <button id="take" class="take">Go live ▶</button><button id="discard">Discard</button>
-</div>
+<body class="panel offline">
+<header>
+  <h1>Overlay</h1>
+  <span id="src" class="status"></span>
+  <span class="grow"></span>
+  <label class="switch" title="Scenes follow the match by themselves (the automation rules in overlay.yaml)"><input type="checkbox" id="auto"> Auto-switch</label>
+  <label class="switch" title="Set up the next scene and its texts, look at it, then put it on air in one step"><input type="checkbox" id="staging"> Staging</label>
+  <span id="who"></span>
+</header>
+<div id="testBar" class="bar test" hidden><b>Test mode</b> A made-up match is on the overlay, on stream too. <span class="grow"></span><button data-test="">Back to the real match</button></div>
+<div id="offlineBar" class="bar">Not connected to the overlay server. Trying again. The stream is not affected.</div>
+
 <main>
-  <div class="col">
-    <div class="card staged-edit"><h2>Scene <span class="spacer"></span><label style="margin:0;display:flex;gap:6px;color:#eee"><input type="checkbox" id="auto"> Auto-switch</label></h2>
-      <div class="scenes" id="scenes"></div>
-      <div class="row" id="airNow" style="display:none;margin-top:10px"><div><label>Emergency: switch what is ON AIR right now (skips staging)</label><select id="airScene"></select></div>
-        <button class="shrink" id="airCut">Switch on air now</button></div>
-      <div class="hint">Auto-switch follows the <code>automation:</code> rules in overlay.yaml.</div></div>
-    <div class="card" id="plCard"><h2>Replay playlist <span class="spacer"></span><span id="plState" class="muted"></span></h2>
-      <div id="plNow" class="pl-now"></div>
-      <div class="btns">
-        <button data-pl="prev" title="The one before it in the list">⏮ Previous</button><button data-pl="restart" title="Start this song over">↺ Restart</button>
-        <button data-pl="next" title="Skip to the next one">Next ⏭</button><button data-pl="random" title="Jump to a random song from the list">🎲 Random song</button>
-      </div>
-      <div class="row">
-        <div><label>When a song ends</label><select id="plMode">
-          <option value="order">Play the next one in the list</option><option value="shuffle">Play a random one (shuffle)</option><option value="repeat">Play the same one again</option></select></div>
-        <div><label>Sort the list</label><select id="plSort"><option value="">Sort by…</option>
-          <option value="song">Song (A–Z)</option><option value="player">Player (A–Z)</option><option value="mapper">Mapper (A–Z)</option>
-          <option value="stars">Stars (hardest first)</option><option value="acc">Accuracy (best first)</option><option value="length">Length (shortest first)</option>
-          <option value="shuffle">Shuffle the list</option></select></div>
-      </div>
-      <label class="check"><input type="checkbox" id="plFollow"> Use the tournament players' own replays (off: only your own list plays)</label>
-      <div class="hint" id="plScope"></div>
-      <div id="plList" class="pl-list"></div>
-      <label>Add replays: one link per line (a BeatLeader replay or score link, a score id, <code>ss:&lt;id&gt;</code> for ScoreSaber, or a <code>.bsor</code> link)</label>
-      <textarea id="plAdd" rows="3" placeholder="https://replay.beatleader.com/?scoreId=15467120&#10;beatleader.com/score/11169337"></textarea>
-      <div class="btns"><button id="plAddBtn">Add to playlist</button><span class="spacer" style="flex:1"></span><button id="plReset" title="Forget which replays have had their turn: every one in the mix is as likely as any other again">Forget what has played</button><button id="plClear" title="Remove every replay you added yourself. The tournament players' replays stay: they come from the site">Clear my list</button></div>
-      <div class="hint">Breaks (Starting Soon, Intermission, Be Right Back) play a mix in random order: the replays you add here (a caster's, a guest's) and those of every team still in the bracket. A replay that has played at least half way has had its turn and waits until all the others have; then they all start over. Getting Ready plays someone who is about to play instead; that one is likely to be cut off, so it does not count as a turn. "When a song ends" applies when only your own list is playing. On other scenes the music fades out and the replay pauses. OBS and this preview show the same moment.</div></div>
-    <div class="card" id="simCard"><h2>Simulator</h2>
-      <div class="btns">
-        <button data-sim="next">Next step ▶</button><button data-sim="auto" id="simAuto">Auto-play match</button><button data-sim="reset">Reset</button>
-        <label style="margin:0;display:flex;gap:6px;align-items:center">Speed <input id="speed" type="number" min="1" max="30" style="width:70px"></label>
-      </div>
-      <div class="hint" id="simStatus"></div></div>
-    <div class="card staged-edit"><h2>Top bar</h2><input id="header" placeholder="e.g. MSU BEAT SABER · WINTER SESSION">
-      <label class="check"><input type="checkbox" id="signOff"> Last match of the stream: add THANKS FOR WATCHING to the Final scene</label>
-      <div class="hint">The event text in the Match scene's top bar. Empty = the round name from the match.</div></div>
-    <div class="card" id="bscsCard" style="display:none"><h2>BSCompStats match</h2>
-      <div class="row" id="bscsTournamentRow" style="display:none"><div><label>Tournament</label><select id="bscsTournament"></select></div></div>
-      <div class="row"><div><label>Follow</label><select id="bscsMatch"></select></div></div>
-      <div class="hint">The match the overlay shows. Pick it here when the next match starts. The tournament list is what the overlay's API key works in.</div></div>
-    <div class="card staged-edit" id="castersCard"><h2>Casters <span class="spacer"></span><span id="botState" class="muted"></span></h2>
-      <label class="check" title="On: whoever is in the Discord voice channel is on the Casters scene, with nothing to set up. Off: type the casters in below"><input type="checkbox" id="castersFrom"> Take the casters from the Discord voice channel</label>
-      <div id="discordBox">
-        <div class="row"><div><label>Voice channel</label><select id="discordChannel"></select></div></div>
-        <div id="discordPeople" class="people"></div>
-      </div>
-      <div id="casters"></div>
-      <div class="hint" id="castersHint"></div></div>
-    <div class="card" id="roomCard"><h2>Players' voice channel <span class="spacer"></span><span id="roomState" class="muted"></span></h2>
-      <div class="row"><div><label>Voice channel the players and the TO sit in</label><select id="roomChannel"></select></div></div>
-      <label class="check" title="On: the Discord bot server-deafens each player in this channel from the moment their TournamentAssistant song starts until it ends, is cancelled, or they finish or fail. Off: nobody is deafened, and anyone the bot had deafened is undeafened at once"><input type="checkbox" id="roomDeafen"> Deafen the players while they play a song in TournamentAssistant</label>
-      <div id="roomWarn" class="err" style="font-size:13px;margin:6px 0;white-space:pre-wrap"></div>
-      <div id="roomPlayers" class="people"></div>
-      <div class="btns"><button id="roomRelease" title="Undeafens everyone the bot has deafened, straight away, and leaves them alone for the rest of the song being played. The next song deafens as usual">Undeafen everyone now</button></div>
-      <div class="hint">Each player of the match needs a Discord account beside their name: it is filled in by itself for players who sign in to the site with Discord, otherwise pick them from the people in the channel (they must be in it to be picked). <b>Test</b> deafens that person for 4 seconds, to see that the bot may. Only players in the song are deafened, only in this channel, and the TO never. They are undeafened when the song ends or is cancelled, when they finish or fail, if they move to another channel, and if the overlay, the site or the bot stops; someone who left Discord's voice while deaf is undeafened the moment they are back in any channel. The bot does not sit in this channel; it needs the <b>Deafen Members</b> permission in it.</div></div>
-    <div class="card staged-edit"><h2>Up next <span class="spacer"></span><span id="upState" class="muted"></span></h2>
-      <div class="row"><div><label>Team (left)</label><input id="upA" list="teamNames" placeholder="pick or type a team"></div>
-        <div><label>Team (right)</label><input id="upB" list="teamNames" placeholder="pick or type a team"></div></div>
-      <label>Text: a round name to go with the two teams, or a line of its own ("Grand final at 8 pm")</label><input id="upText" placeholder="e.g. Winners Final">
-      <datalist id="teamNames"></datalist>
-      <div class="btns"><button id="upSet">Show on Casters</button><button id="upClear">Clear (hide it)</button></div>
-      <div class="hint">The Casters scene's "up next" block. It stays hidden until you set it here: the overlay can't know whose match is next.</div></div>
-    <div class="card staged-edit"><h2>Be right back</h2>
-      <div class="row"><div><label>Title</label><input id="brbTitle"></div><div><label>Message</label><input id="brbMsg"></div></div>
-      <div class="btns" id="brbBtns"></div>
-      <div class="row timer-row" data-timer="brb"><div><label>Back in (minutes)</label><input type="number" min="0.5" max="600" step="0.5" data-t="min" placeholder="e.g. 7"></div>
-        <div><label>Or back at (clock time)</label><input type="time" data-t="at"></div></div>
-      <div class="btns" data-timer="brb"><button data-tset="brb">Set countdown</button><button data-toff="brb">No countdown</button></div>
-      <div class="hint timer-now" data-timer="brb"></div></div>
-    <div class="card staged-edit"><h2>Starting soon</h2>
-      <div class="row timer-row" data-timer="starting"><div><label>Starts in (minutes)</label><input type="number" min="0.5" max="600" step="0.5" data-t="min" placeholder="e.g. 15"></div>
-        <div><label>Or starts at (clock time)</label><input type="time" data-t="at"></div></div>
-      <div class="btns" data-timer="starting"><button data-tset="starting">Set countdown</button><button data-toff="starting">No countdown</button></div>
-      <div class="hint timer-now" data-timer="starting"></div></div>
-    <div class="card" id="timedCard"><h2>Timed scenes</h2><div class="row" id="timedRows"></div>
-      <div class="hint">How many seconds each stays up when Auto-switch shows it; then the next scene follows. 0 = skip it. A scene you pick yourself stays until you leave it.</div></div>
-    <div class="card staged-edit"><h2>Ticker</h2><textarea id="ticker"></textarea><div class="hint">One line per item.</div></div>
-    <div class="card" id="boardCard"><h2>Whiteboard <span class="spacer"></span><label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:400;text-transform:none;letter-spacing:0;color:#eee" title="Show the whiteboard on stream, over whatever scene is on. Off: it is hidden, and what is drawn is kept"><input type="checkbox" id="boardOpen"> Show on stream</label></h2>
-      <div class="board-tools">
-        <span id="boardColors"></span>
-        <span class="sep"></span>
-        <button data-board-size="5" title="Thin line">Thin</button><button data-board-size="10" title="Medium line">Medium</button><button data-board-size="20" title="Thick line">Thick</button>
-        <span class="sep"></span>
-        <button id="boardEraser" title="Rub out what you drag over">Eraser</button>
-        <span class="spacer" style="flex:1"></span>
-        <button id="boardUndo" title="Take away the last line drawn (by anyone)">Undo</button><button id="boardClear" title="Wipe the whole board">Clear board</button>
-      </div>
-      <div class="board-pad"><canvas id="boardPad"></canvas></div>
-      <div class="hint">Draw here with the mouse, a pen or a finger; it appears on stream as you draw, for everyone with this panel open too. The board comes down by itself when another scene goes on air (tick the box again to put it back); the drawing is kept while it is hidden. Where it sits on stream is <code>whiteboard:</code> in overlay.yaml.</div></div>
-    <div class="card"><h2>Sound</h2>
-      <div class="row"><div><label>Replay music, everywhere: <b id="mixMusicValue">100</b>%</label><input id="mixMusic" type="range" min="0" max="100" step="1" style="width:100%"></div></div>
-      <div class="row"><div><label>Hitsounds: <b id="mixHitsValue">100</b>%</label><input id="mixHits" type="range" min="0" max="100" step="1" style="width:100%"></div></div>
-      <div id="mixScenes"></div>
-      <hr style="border-color:#2a2a40">
-      <label class="check" title="On: what the casters say in the Discord voice channel is heard on stream. Off: the stream has no caster voices from here (if OBS takes them another way)"><input type="checkbox" id="mixVoicesOn"> Casters' voices on stream (from the Discord voice channel)</label>
-      <div class="row"><div><label>All casters: <b id="mixVoicesValue">100</b>%</label><input id="mixVoices" type="range" min="0" max="200" step="1" style="width:100%"></div></div>
-      <div id="mixPeople"></div>
-      <div class="hint" id="voicesHint"></div>
-      <div class="hint">Scenes without a video box, like Picks &amp; Bans, have no replay sound and so no slider. Each scene that shows a replay has a level of its own (Getting Ready starts at 50 %: a breather before the song; Casters at 35 %, to talk over); the scene on air is marked. It turns the music and the hitsounds down together. On top of that the first two sliders set the music and the hitsounds apart from each other, everywhere. The casters' voices are not touched by the scene levels. 100 % is the replay as recorded; it cannot go louder. Sliders act as you drag; a scene change fades. To hear it on this page, tick Sound above the preview.</div></div>
-    <div class="card"><h2>Video holes</h2>
-      <div class="hint">Filled automatically: each player's live TA replay during a match, the replay playlist in the big box. Only type a link here to override one.</div>
-      <div class="row"><div><label>Side A (<code>feed:a</code>)</label><input id="feedA" placeholder="https://…"></div>
-        <div><label>Side B (<code>feed:b</code>)</label><input id="feedB" placeholder="https://…"></div></div>
-      <div class="row"><div><label>Stream delay (ms) — scenes, scores and live replays all run this far behind (buffer; up to 10000 with liveDelay 5 s)</label><input id="delay" type="number" step="100"></div></div>
-      <div class="row"><div><label>Replay camera field of view: <b id="fovValue">70</b>°</label><input id="fov" type="range" min="30" max="120" step="1" style="width:100%"></div>
-        <button id="fovReset" style="flex:none;align-self:flex-end" title="Back to 70°, the viewer's own setting">70°</button></div>
-      <div class="row"><div><label>Replay camera forward / back (Z): <b id="camZValue">0.55 m back</b></label><input id="camZ" type="range" min="-2" max="1" step="0.05" style="width:100%"></div>
-        <button id="camZReset" style="flex:none;align-self:flex-end" title="Back to 0.55 m behind the head, the viewer's own setting">0.55 back</button></div>
-      <div class="hint">How wide every replay's first-person view is, and where the camera sits along the track: behind the player's head (left) or in front of it (right). Forward and back are the track's, so the camera does not swing when a player turns their head. A wider view shows more of the lanes and the sabers at the edges, and makes the notes look smaller and faster. Both change on stream as you drag.</div>
-      <div class="row"><label style="display:flex;gap:6px;align-items:center;color:#eee;flex:none"><input type="checkbox" id="lockPitch"> Lock the replay camera's up/down look</label>
-        </div>
-      <div class="row">
-        <div><label>Most it may look up (degrees)</label><input id="pitchUp" type="number" min="0" max="90" step="1"></div>
-        <div><label>Most it may look down (degrees)</label><input id="pitchDown" type="number" min="0" max="90" step="1"></div></div>
-      <div class="btns"><button id="holdUp" title="Every replay camera looks as far up as it is allowed to, for 5 seconds">Show max up (5 s)</button>
-        <button id="holdDown" title="Every replay camera looks as far down as it is allowed to, for 5 seconds">Show max down (5 s)</button>
-        <span id="holdState" class="muted"></span></div>
-      <div class="hint">For players who look far up or down while playing: the replay's first-person camera stays between these two limits (0 and 0 = always level; left/right still follows them). Applies to every replay at once. To see a limit, press its button, or just change its number: every replay on screen looks that far up or down for a few seconds, then follows its player again. That shows on stream too, so set it up before going live.</div>
-      <div class="row"><div><label>Replays drawn for</label><select id="output"><option value="1080">1080p (the stream)</option><option value="720">720p</option><option value="1440">1440p</option><option value="2160">4K</option><option value="0">This screen's own pixels</option></select></div></div>
-      <div class="hint">Whatever window or monitor the overlay is on: a 4K screen at 150 % would otherwise draw 1.5× the pixels per side (2.25× the work) for the same 1080p stream.</div>
-      <div class="row"><div><label>Replay resolution in OBS</label><select id="renderScale"><option value="1">Full (needs a GPU-drawn browser)</option><option value="0.75">75 %</option><option value="0.5">50 % (OBS on Linux + NVIDIA)</option><option value="0.35">35 %</option></select></div>
-        <div><label>Replay frame rate cap</label><select id="maxFps"><option value="60">60 fps</option><option value="30">30 fps</option></select></div></div>
-      <div class="hint">OBS's Browser Source on Linux with an NVIDIA card draws the replays on the CPU: lower these until OBS runs smoothly. Paused replays nearly stop drawing.</div>
-      <div class="row"><div><label>Replay quality (the floor mirror)</label><select id="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="none">Mirror off</option></select></div>
-        <label style="display:flex;gap:6px;align-items:center;color:#eee;flex:none"><input type="checkbox" id="distortion"> Distortion effects</label></div>
-      <div class="hint">ChroViewer's quality setting is the floor's reflection: High draws it at 2048 px and smoothed, Medium at 1024, Low at 512 with fewer things reflected; Mirror off skips the reflection pass, which saves the most. A change redraws each replay's scene (a short blink). Distortion is the heat-haze effect some maps use on walls and notes.</div></div>
-  </div>
-  <div class="col" style="position:sticky;top:16px">
-    <div class="card" id="airCard"><h2><span class="tag air">On air</span> <span id="airName"></span> <span class="spacer"></span><label class="pvopt" title="Draw the replays in this preview's video boxes (small, 30 fps). Off: the boxes stay dark and the preview costs this PC nothing"><input type="checkbox" id="pvReplays"> Replays</label><label class="pvopt" title="Play the stream's sound on this page. Needs Replays"><input type="checkbox" id="pvSound"> Sound</label><label class="pvopt" title="Play the casters' voices on this page. Leave it off if you are in the voice channel yourself: you would hear yourself and the others a moment late. The stream is not affected"><input type="checkbox" id="pvVoices"> Casters</label><a id="open" target="_blank">open</a></h2>
-      <div class="preview"><iframe id="pv"></iframe></div>
-      <div class="hint">The scene OBS shows. Replays, Sound (the replays') and Casters (their voices) are this browser's own and are remembered here; they change nothing on stream. Everything is run by the overlay server: this page can be closed or minimised and the stream carries on.</div></div>
-    <div class="card" id="nextCard" style="display:none"><h2><span class="tag next">Next</span> <span id="nextName"></span> <span class="spacer"></span><span id="nextState" class="muted"></span></h2>
-      <div class="preview"><iframe id="pvNext"></iframe></div>
-      <div class="btns"><button class="take" id="take2">Go live ▶</button><button id="discard2">Discard</button></div>
-      <div class="hint">What goes on air when you press Go live: the staged scene with the staged texts, on the live match data. Its video boxes are dark.</div></div>
+  <!-- the desk: what is on stream and the scene buttons, always in view -->
+  <section class="desk">
+    <div class="monitors">
+      <figure id="airMon"><figcaption><span class="tag air">On air</span> <b id="airName"></b> <span id="airTimer" class="muted"></span><span class="grow"></span>
+          <label class="mini" title="Draw the replays in this preview. Off: it costs this computer nothing"><input type="checkbox" id="pvReplays"> Replays</label>
+          <label class="mini" title="Hear the stream's replays on this page only"><input type="checkbox" id="pvSound"> Sound</label>
+          <label class="mini" title="Hear the casters on this page only. Leave it off if you are in the voice channel yourself"><input type="checkbox" id="pvVoices"> Casters</label>
+          <a id="open" target="_blank" title="Open the overlay in its own tab">Open</a></figcaption>
+        <div class="preview"><iframe id="pv" title="On air"></iframe></div></figure>
+      <figure id="nextMon" hidden><figcaption><span class="tag next">Next</span> <b id="nextName"></b> <span class="grow"></span><span id="nextState" class="muted"></span></figcaption>
+        <div class="preview"><iframe id="pvNext" title="Next"></iframe></div>
+        <div class="go"><button id="take" class="take">Go live</button><button id="discard">Discard changes</button></div></figure>
+    </div>
     <div id="errors"></div>
-    <div class="card" id="testCard"><h2>Test mode <span class="spacer"></span><span id="testState" class="muted"></span></h2>
-      <div class="btns" id="testModes">
-        <button data-test="" title="Back to the match the overlay follows">Off</button>
-        <button data-test="rehearsal" title="A made-up match with fake players, fed through the overlay exactly as a real TournamentAssistant match is">Scripted match</button>
-        <button data-test="sim" id="testSim" title="The designers' simulator: a best of five with live scores">Simulator</button>
-      </div>
-      <label id="testFromRow" style="display:none;margin:6px 0 0" title="What the scripted match is played with. A bracket or pool of the tournament this overlay follows: its real teams, players, maps, format and scoring, each player's own accuracy on a map where the site knows a run of theirs, and their own BeatLeader replay of it in their box (else someone else's replay of that map, else one of their showcase replays). Nothing is made on the site.">Scripted match with
-        <select id="testFrom"></select></label>
-      <div class="hint" id="testError" style="display:none;color:#ff9b9b"></div>
-      <div id="testRun" style="display:none">
-        <div class="btns">
-          <button data-rh="next" title="One step: a ban or pick, then for each map lineups, loading, ready, the song, its scores, closing it">Next step ▶</button>
-          <button data-rh="auto" id="rhAuto">Auto-play</button><button data-rh="reset">Start over</button>
-          <label style="margin:0;display:flex;gap:6px;align-items:center" title="How long a song lasts in the test, in seconds. 0 = the whole map (Next step ends it sooner)">Song <input id="rhSpeed" type="number" min="0" max="600" style="width:70px"> s <span class="muted" id="rhWhole"></span></label>
-        </div>
-        <div class="btns">
-          <button data-rh="complete" title="Finish the match now, as Complete on the site does: unplayed picks must not become results">Complete now</button>
-          <button data-rh="reopen" title="Reopen the completed match: the unplayed maps are open again">Reopen</button>
-          <button data-rh="replay" title="Once a map's scores are in and before it is closed: play it again. One player of each side does better, the other worse; each player's best run counts">Replay the map</button>
-          <button data-rh="solo" id="rhSolo" title="From the next map on, the second side fields one player against two">2 v 1</button>
-        </div>
-        <div class="hint" id="rhStatus"></div>
-      </div>
-      <div class="hint">Shows a made-up match on this overlay, <b>on stream too</b>, in place of the one it follows. Nothing is sent to the site, TournamentAssistant or the players, and no setting changes: Off (or restarting the overlay) puts everything back. In the scripted match the fake players' boxes play replays from the playlist while their song runs.</div></div>
-    <div class="card"><h2>OBS</h2>
-      <p>Browser Source, 1920 × 1080, tick <b>Control audio via OBS</b>, URL (with OBS's own key in it: keep this one to yourself):</p>
-      <div class="row"><input id="obsUrl" readonly><button class="shrink" id="copy">Copy</button></div></div>
-    <div class="card"><h2>Events</h2><div class="log" id="log"></div></div>
-  </div>
+    <div id="aim" class="aim" hidden><span>Scene buttons change</span> <span class="seg"><button data-aim="next">Next</button><button data-aim="air" title="For emergencies: the next scene you press goes straight on air">On air, right now</button></span></div>
+    <div id="scenes"></div>
+  </section>
+
+  <section class="work">
+    <nav id="tabs" role="tablist">
+      <button data-tab="show">Show</button><button data-tab="replays">Replays</button><button data-tab="people">People</button>
+      <button data-tab="sound">Sound</button><button data-tab="board">Whiteboard</button><button data-tab="setup">Setup</button>
+    </nav>
+
+    <div class="tab" data-tab="show">
+      <article id="bscsCard"><h2>Match</h2>
+        <label id="bscsTournamentRow">Tournament <select id="bscsTournament"></select></label>
+        <label>Match on the overlay <select id="bscsMatch"></select></label></article>
+      <article id="simCard"><h2>Simulator</h2>
+        <div class="btns"><button data-sim="next">Next step</button><button data-sim="auto" id="simAuto">Auto-play match</button><button data-sim="reset">Reset</button>
+          <label class="inline">Speed <input id="speed" type="number" min="1" max="30"></label></div>
+        <p class="hint" id="simStatus"></p></article>
+      <article class="stageable"><h2>Event text</h2>
+        <input id="header" aria-label="Event text" placeholder="MSU BEAT SABER · WINTER SESSION">
+        <p class="hint">Shown along the top of the match scenes. Empty: the round's name.</p>
+        <label class="switch"><input type="checkbox" id="signOff"> Last match of the stream: Final says THANKS FOR WATCHING</label></article>
+      <article class="stageable" data-for="starting"><h2>Starting Soon <span class="grow"></span><span class="now" data-now="starting"></span></h2>
+        <div class="timer" data-timer="starting"></div></article>
+      <article class="stageable" data-for="brb"><h2>Be Right Back <span class="grow"></span><span class="now" data-now="brb"></span></h2>
+        <div class="two"><label>Title <input id="brbTitle"></label><label>Message <input id="brbMsg"></label></div>
+        <div class="timer" data-timer="brb"></div></article>
+      <article class="stageable" data-for="casters"><h2>Up next, on Casters <span class="grow"></span><span class="now" id="upState"></span></h2>
+        <div class="two"><label>Team <input id="upA" list="teamNames"></label><label>Against <input id="upB" list="teamNames"></label></div>
+        <label>Round, or a line of its own <input id="upText" placeholder="Winners Final"></label><datalist id="teamNames"></datalist>
+        <div class="btns"><button id="upSet">Show it</button><button id="upFill" title="Fill in the next match of the schedule">Use the next match</button><button id="upClear">Hide it</button></div></article>
+      <article id="timedCard"><h2>How long scenes stay up</h2><div class="two" id="timedRows"></div>
+        <p class="hint">In seconds, when Auto-switch shows them. 0 skips the scene. One you pick yourself stays until you leave it.</p></article>
+    </div>
+
+    <div class="tab" data-tab="replays">
+      <article><h2>On now</h2>
+        <div id="plNow" class="pl-now"></div>
+        <div class="btns"><button data-pl="prev">Previous</button><button data-pl="restart">Start over</button><button data-pl="next">Next</button><button id="plRepeat" title="Play this one again and again">Repeat</button></div>
+        <p class="hint" id="plMode"></p></article>
+      <article><h2>Up next <span class="grow"></span><button id="plRedraw" class="small" title="Draw all of these again">Shuffle again</button></h2>
+        <ol id="plQueue" class="queue"></ol>
+        <p class="hint">Drawn so that every player gets a turn before anyone gets a second. Drag to reorder.</p></article>
+      <article><h2>Library <span class="grow"></span><span class="now" id="plCount"></span></h2>
+        <form id="plAddForm" class="add"><textarea id="plAdd" rows="1" aria-label="Replay links" placeholder="Paste BeatLeader replay links, ss:<id>, or .bsor links"></textarea><button>Add</button></form>
+        <div class="libbar"><input id="plSearch" type="search" placeholder="Find a song, player or team" aria-label="Find a replay">
+          <label class="switch" title="Off: only the guest replays you added play"><input type="checkbox" id="plFollow"> Use the teams' replays</label></div>
+        <div id="plLibrary"></div>
+        <div class="btns"><button id="plReset" class="small" title="Everyone is owed a turn again">Start a new round</button><button id="plClear" class="small danger">Remove all guests</button></div>
+        <p class="hint">Teams' replays are chosen on the site's Teams page. Untick one here to leave it out of the breaks. Teams that are knocked out drop out by themselves.</p></article>
+    </div>
+
+    <div class="tab" data-tab="people">
+      <article class="stageable"><h2>Casters <span class="grow"></span><span id="botState" class="now"></span></h2>
+        <div class="seg" id="castersFrom"><button data-from="discord">From Discord</button><button data-from="panel">Typed in</button></div>
+        <div id="discordBox"><label>Voice channel <select id="discordChannel"></select></label><div id="discordPeople" class="people"></div></div>
+        <div id="casters"></div></article>
+      <article id="roomCard"><h2>Deafen players while they play <span class="grow"></span><span id="roomState" class="now"></span></h2>
+        <label class="switch"><input type="checkbox" id="roomDeafen"> Deafen each player in Discord during their song</label>
+        <label>Players' voice channel <select id="roomChannel"></select></label>
+        <p id="roomWarn" class="err"></p>
+        <div id="roomPlayers" class="people"></div>
+        <div class="btns"><button id="roomRelease" title="They stay undeafened for the rest of this song">Undeafen everyone now</button></div>
+        <details><summary>How this works</summary><p>Only players in the song are deafened, only in this channel, never the organiser. They are undeafened when the song ends or is cancelled, when they finish or fail, when they change channel, and when the overlay, the site or the bot stops. Players who sign in to the site with Discord are matched by themselves; pick the others from the people in the channel. Test deafens that person for 4 seconds. The bot needs the Deafen Members permission in the channel.</p></details></article>
+    </div>
+
+    <div class="tab" data-tab="sound" id="mixer">
+      <article><h2>Replays</h2><div id="mixMain"></div><h3>On each scene</h3><div id="mixScenes"></div>
+        <p class="hint">Every scene that shows a replay has its own level, on top of the two above. The one on air is marked.</p></article>
+      <article><h2>Casters</h2>
+        <label class="switch"><input type="checkbox" id="mixVoicesOn"> Casters' voices on stream, from Discord</label>
+        <div id="mixPeople"></div><p class="hint" id="voicesHint"></p></article>
+    </div>
+
+    <div class="tab" data-tab="board">
+      <article><h2>Whiteboard <span class="grow"></span><label class="switch"><input type="checkbox" id="boardOpen"> Show on stream</label></h2>
+        <div class="board-tools"><span id="boardColors"></span><span class="sep"></span>
+          <button data-board-size="5">Thin</button><button data-board-size="10">Medium</button><button data-board-size="20">Thick</button><span class="sep"></span>
+          <button id="boardEraser">Eraser</button><span class="grow"></span><button id="boardUndo">Undo</button><button id="boardClear">Clear</button></div>
+        <div class="board-pad"><canvas id="boardPad"></canvas></div>
+        <p class="hint">It appears on stream as you draw, and comes down when the scene changes. The drawing is kept.</p></article>
+    </div>
+
+    <div class="tab" data-tab="setup">
+      <article><h2>OBS</h2><p>Add a Browser Source, 1920 × 1080, with <b>Control audio via OBS</b> ticked and this address. It holds OBS's own key, so keep it to yourself.</p>
+        <div class="add"><input id="obsUrl" type="password" readonly aria-label="OBS address"><button id="copy">Copy</button></div></article>
+      <article><h2>Replay camera</h2>
+        <label class="fader"><span>Field of view</span><input id="fov" type="range" min="30" max="120" step="1"><output id="fovValue"></output></label>
+        <label class="fader"><span>Forward or back</span><input id="camZ" type="range" min="-2" max="1" step="0.05"><output id="camZValue"></output></label>
+        <label class="switch"><input type="checkbox" id="lockPitch"> Limit how far it looks up and down</label>
+        <div class="two" id="pitchRow"><label>Up, in degrees <input id="pitchUp" type="number" min="0" max="90"></label><label>Down, in degrees <input id="pitchDown" type="number" min="0" max="90"></label></div>
+        <div class="btns"><button id="camReset">Back to the usual camera</button><span id="holdState" class="muted"></span></div>
+        <p class="hint">This acts on stream as you drag. Changing a limit shows it on every replay for a few seconds.</p></article>
+      <article><h2>Stream</h2>
+        <label>Stream delay, in milliseconds <input id="delay" type="number" min="0" max="10000" step="100"></label>
+        <p class="hint">Scenes, scores and live replays all run this far behind.</p>
+        <div id="feedNote" class="note" hidden>A video link typed in earlier replaces a player's replay box. <button id="feedClear" class="small">Use the live replays again</button></div>
+        <details><summary>Replay drawing: lower these if OBS stutters</summary>
+          <div class="two"><label>Drawn for <select id="output"><option value="1080">1080p, the stream</option><option value="720">720p</option><option value="1440">1440p</option><option value="2160">4K</option><option value="0">This screen's own pixels</option></select></label>
+            <label>Resolution in OBS <select id="renderScale"><option value="1">Full</option><option value="0.75">75%</option><option value="0.5">50%, for OBS on Linux with NVIDIA</option><option value="0.35">35%</option></select></label>
+            <label>Frame rate <select id="maxFps"><option value="60">60 fps</option><option value="30">30 fps</option></select></label>
+            <label>Floor mirror <select id="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="none">Off, the lightest</option></select></label></div>
+          <label class="switch"><input type="checkbox" id="distortion"> Distortion effects</label></details></article>
+      <article id="testCard"><h2>Test mode <span class="grow"></span><span id="testState" class="now"></span></h2>
+        <p>Puts a made-up match on this overlay, on stream too. Nothing is sent to the site, TournamentAssistant or the players.</p>
+        <label id="testFromRow">Play it with <select id="testFrom"></select></label>
+        <div class="btns" id="testModes"><button data-test="">Off</button><button data-test="rehearsal">Scripted match</button><button data-test="sim" id="testSim">Simulator</button></div>
+        <p class="err" id="testError"></p>
+        <div id="testRun"><div class="btns"><button data-rh="next">Next step</button><button data-rh="auto" id="rhAuto">Auto-play</button><button data-rh="reset">Start over</button>
+            <label class="inline" title="0 = the whole map">Song seconds <input id="rhSpeed" type="number" min="0" max="600"></label></div>
+          <div class="btns"><button data-rh="complete">Complete now</button><button data-rh="reopen">Reopen</button><button data-rh="replay">Replay the map</button><button data-rh="solo" id="rhSolo">2 v 1</button></div>
+          <p class="hint" id="rhStatus"></p></div></article>
+      <article><h2>Log</h2><div class="log" id="log"></div></article>
+    </div>
+  </section>
 </main>
 <script type="module" src="/panel.js"></script>
 </body></html>

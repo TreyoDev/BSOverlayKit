@@ -279,7 +279,7 @@ export class SimSource implements DataSource {
       });
       return {
         ...blankSide(), logoKind: s === "a" ? "msu" as const : "star" as const, avatar: this.#perMap === 1 ? avatar(P[s].name) : "", name: P[s].name, players, roster: this.#roster[s], members: this.#roster[s].map((name) => ({ name, avatar: avatar(name) })),
-        ...(s === "a" ? { record: { won: 1, lost: 0 }, path: [{ won: true, opponent: "Cowbell", score: "3-1" }] } : { record: { won: 1, lost: 1 }, path: [{ won: false, opponent: "Bulldogs", score: "2-3" }, { won: true, opponent: "Ragtime", score: "3-0" }] }), initials: P[s].name.slice(0, 1), country: P[s].country, seed: P[s].seed, points: pts[s],
+        ...(s === "a" ? { record: { won: 1, lost: 0 }, path: [{ won: true, opponent: "Cowbell", score: "3-1", people: ["Dana", "Omar"].map((name) => ({ name, avatar: avatar(name) })) }] } : { record: { won: 1, lost: 1 }, path: [{ won: false, opponent: "Bulldogs", score: "2-3", people: ["Jules", "Sky", "Remy"].map((name) => ({ name, avatar: avatar(name) })) }, { won: true, opponent: "Ragtime", score: "3-0", people: ["Noor", "Lee"].map((name) => ({ name, avatar: avatar(name) })) }] }), initials: P[s].name.slice(0, 1), country: P[s].country, seed: P[s].seed, points: pts[s],
         ...(playing ? { score: l.score, acc: l.acc, combo: l.combo, maxCombo: l.maxCombo, misses: l.misses, health: l.health } : {}),
         // on match points: each player's own points, the side's added together (the score bar)
         ...(playing && this.#scoring.scoring === "points" ? (() => {

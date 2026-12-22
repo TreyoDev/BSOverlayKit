@@ -22,7 +22,9 @@
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
     <clipPath id="ava"><circle cx="144" cy="506" r="34"/></clipPath>
+    <clipPath id="pea"><circle cx="640" cy="564" r="30"/></clipPath>
     <clipPath id="avb"><circle cx="1054" cy="506" r="34"/></clipPath>
+    <clipPath id="peb"><circle cx="1550" cy="564" r="30"/></clipPath>
   </defs>
   <g inkscape:groupmode="layer" inkscape:label="back">
     <image inkscape:label="background" href="bg-clean.png" x="0" y="0" width="1920" height="1080" preserveAspectRatio="none"/>
@@ -66,7 +68,13 @@
       <g inkscape:label="hide:item.won" style="display:none">
       <text inkscape:label="fit:280" x="610" y="492" style="font-family:Shader;font-size:22px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke;opacity:0.75" filter="url(#textShadow)"><tspan>LOST TO {item.opponent | upper}</tspan></text>
     </g>
-      <text inkscape:label="{item.score}" x="610" y="522" style="font-family:Geom Graphic;font-size:20px;letter-spacing:2px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>3-1</tspan></text>
+      <text inkscape:label="{item.score}" x="610" y="520" style="font-family:Geom Graphic;font-size:18px;letter-spacing:2px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>3-1</tspan></text>
+      <g inkscape:label="repeat:item.people">
+      <g inkscape:label="person">
+      <circle cx="640" cy="564" r="30" fill="#1a0309"/><text inkscape:label="{item.name | first} hide:item.avatar" x="640" y="575" style="font-family:Shader;font-size:29px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.04;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>A</tspan></text><g clip-path="url(#pea)"><image inkscape:label="img:item.avatar" x="610" y="534" width="60" height="60"/></g><circle cx="640" cy="564" r="31" fill="none" stroke="url(#cream)" stroke-width="2"/>
+      <text inkscape:label="{item.name | upper} fit:78" x="640" y="616" style="font-family:Geom Graphic;font-size:16px;letter-spacing:0px;text-anchor:middle;fill:url(#cream);opacity:0.9"><tspan>NAME</tspan></text>
+    </g>
+    </g>
     </g>
     </g>
     </g>
@@ -102,7 +110,13 @@
       <g inkscape:label="hide:item.won" style="display:none">
       <text inkscape:label="fit:280" x="1520" y="492" style="font-family:Shader;font-size:22px;letter-spacing:1px;text-anchor:start;fill:#2a0510;stroke:#2a0510;stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke;opacity:0.75"><tspan>LOST TO {item.opponent | upper}</tspan></text>
     </g>
-      <text inkscape:label="{item.score}" x="1520" y="522" style="font-family:Geom Graphic;font-size:20px;letter-spacing:2px;text-anchor:start;fill:#2a0510;opacity:0.85"><tspan>3-1</tspan></text>
+      <text inkscape:label="{item.score}" x="1520" y="520" style="font-family:Geom Graphic;font-size:18px;letter-spacing:2px;text-anchor:start;fill:#2a0510;opacity:0.85"><tspan>3-1</tspan></text>
+      <g inkscape:label="repeat:item.people">
+      <g inkscape:label="person">
+      <circle cx="1550" cy="564" r="30" fill="#1a0309"/><text inkscape:label="{item.name | first} hide:item.avatar" x="1550" y="575" style="font-family:Shader;font-size:29px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.04;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>A</tspan></text><g clip-path="url(#peb)"><image inkscape:label="img:item.avatar" x="1520" y="534" width="60" height="60"/></g><circle cx="1550" cy="564" r="31" fill="none" stroke="#2a0510" stroke-width="2"/>
+      <text inkscape:label="{item.name | upper} fit:78" x="1550" y="616" style="font-family:Geom Graphic;font-size:16px;letter-spacing:0px;text-anchor:middle;fill:#2a0510;opacity:0.9"><tspan>NAME</tspan></text>
+    </g>
+    </g>
     </g>
     </g>
     </g>

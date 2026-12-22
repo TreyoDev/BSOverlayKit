@@ -23,7 +23,7 @@ export function whose(x: PlaylistItem): string {
 const rand = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
 
 export function emptyPlaylist(): Playlist {
-  return { items: [], mode: "order", current: null, followTeams: true };
+  return { items: [], mode: "shuffle", current: null, followTeams: true, queue: [], off: [] };
 }
 
 /** Song seconds right now (negative while the "up next" card is still up). */
@@ -36,6 +36,35 @@ export function position(p: Playlist, now = Date.now()): number | null {
 }
 
 type TeamReplays = { name: string; replays: string[]; out?: boolean; players?: { name: string; replays: string[] }[] };
+
+/** How many replays the queue shows ahead of the one playing. */
+export const AHEAD = 5;
+
+/**
+ * Whose turn it is: every player in the pool gets one replay on before anyone gets a second, a second before anyone
+ * gets a third, and so on. A player's turns are their replays here that have had theirs this round (`played`); of the
+ * players with an unplayed replay, those with the fewest turns may go. The player on last (`last`) goes again only
+ * when nobody else can. Returns every replay that may be drawn next. The caller starts the round over (empties
+ * `played`) once everything in the pool has had its turn.
+ */
+export function eligible(pool: PlaylistItem[], played: Set<string>, last: PlaylistItem | null): PlaylistItem[] {
+  if (pool.length <= 1) return pool;
+  const fresh = pool.filter((x) => !played.has(x.id) && x.id !== last?.id);
+  const turns = new Map<string, number>();
+  for (const x of pool) if (played.has(x.id)) turns.set(whose(x), (turns.get(whose(x)) ?? 0) + 1);
+  const least = Math.min(...fresh.map((x) => turns.get(whose(x)) ?? 0));
+  const next = fresh.filter((x) => (turns.get(whose(x)) ?? 0) === least);
+  const others = last ? next.filter((x) => whose(x) !== whose(last)) : next;
+  return others.length ? others : next;
+}
+/** One of them at random: the player first, then one of their replays, so having eight is not eight times the chance. */
+function draw(from: PlaylistItem[]): PlaylistItem | null {
+  if (!from.length) return null;
+  const owners = [...new Set(from.map(whose))], owner = owners[Math.floor(Math.random() * owners.length)];
+  const theirs = from.filter((x) => whose(x) === owner);
+  return theirs[Math.floor(Math.random() * theirs.length)];
+}
+
 /**
  * The tournament's teams plus the match's two sides. A side that is not one of the teams (a custom match: its own
  * name, players lent by the teams) brings replays the players' own teams already list: only those no team has are
@@ -61,18 +90,21 @@ export function withSides(teams: TeamReplays[], sides: ({ name: string; replays?
 
 export class PlaylistControl {
   private infoLoading = new Set<string>();
-  constructor(
-    public p: Playlist,
-    private changed: (structural: boolean) => void,
-  ) {
+  private changed: (structural: boolean) => void;
+  constructor(public p: Playlist, changed: (structural: boolean) => void) {
+    // whatever changed, the queue is made good again before anyone is told
+    this.changed = (structural) => { this.fill(); changed(structural); };
     // older show.json: a plain list of links
     this.p.items = (this.p.items ?? []).filter((x) => x?.id && x?.ref);
-    this.p.mode ??= "order";
+    this.p.mode = this.p.mode === "repeat" ? "repeat" : "shuffle";     // (older files: "order")
+    this.p.queue ??= [];
+    this.p.off ??= [];
     this.p.current ??= null;
     this.p.followTeams ??= true;
     this.p.played ??= [];
     this.p.scope = this.scope();
     if (this.p.current && !this.p.items.some((x) => x.id === this.p.current!.id)) this.p.current = null;
+    this.fill();
     for (const it of this.p.items) if (!it.info) this.resolve(it);
   }
 
@@ -88,13 +120,14 @@ export class PlaylistControl {
   //   - any other time: the break mix, shuffled: the panel's own replays and those of every team still in the bracket
   private focus: { teams: string[]; players: string[] } | null = null;   // who is about to play (lower-case), on Getting Ready
   private out = new Set<string>();                                       // teams knocked out (lower-case)
-  private pool(): { kind: NonNullable<Playlist["scope"]>["kind"]; items: PlaylistItem[] } {
-    const items = this.p.items;
+  private pool(focus = this.focus): { kind: NonNullable<Playlist["scope"]>["kind"]; items: PlaylistItem[] } {
+    const off = new Set(this.p.off ?? []);
+    const items = this.p.items.filter((x) => !off.has(x.ref));       // switched off in the panel: never drawn
     const follow = this.p.followTeams !== false;
     const lc = (s?: string) => (s ?? "").toLowerCase();
-    if (follow && this.focus) {
-      const theirs = items.filter((x) => x.team && this.focus!.teams.includes(lc(x.team)));
-      const lineup = theirs.filter((x) => x.player && this.focus!.players.includes(lc(x.player)));
+    if (follow && focus) {
+      const theirs = items.filter((x) => x.team && focus.teams.includes(lc(x.team)));
+      const lineup = theirs.filter((x) => x.player && focus.players.includes(lc(x.player)));
       if (lineup.length) return { kind: "lineup", items: lineup };
       if (theirs.length) return { kind: "teams", items: theirs };
     }
@@ -110,8 +143,69 @@ export class PlaylistControl {
     const names = pool.kind === "lineup" ? [...new Set(pool.items.map((x) => x.player!))] : pool.kind === "teams" ? [...new Set(pool.items.map((x) => x.team!))] : [];
     return { kind: pool.kind, names, out: [...new Set(this.p.items.filter((x) => x.team && this.out.has(x.team.toLowerCase())).map((x) => x.team!))] };
   }
-  /** The mode songs follow one another in: only the panel's own list, played alone, has one; everything else is shuffled. */
-  private modeNow(): Playlist["mode"] { return this.pool().kind === "special" ? this.p.mode : "shuffle"; }
+  /** The break mix, whatever is on: Getting Ready's lineup is left out of it. */
+  private mix() { return this.pool(null).items; }
+
+  // ---------------------------------------------------------------- the queue
+  // What plays after the replay that is on, in order, always AHEAD long: the server draws it in advance (whose turn it
+  // is: see `eligible`), so the panel can show it, the stream can announce the next song, and a page can load it early.
+  // An entry the operator put or moved there (`by: "panel"`) stays whatever the draw thinks, and so does the order
+  // they left the rest in (`by: "order"`) while those may still play; the others are drawn
+  // again as soon as they stop being fair (a team knocked out, a replay added, one cut short that is owed its turn).
+  private fill() {
+    const q = this.p.queue ?? [], pool = this.mix(), byId = new Map(this.p.items.map((x) => [x.id, x]));
+    const played = new Set(this.p.played ?? []);
+    let last = this.p.current && !this.p.current.passing ? this.current : null;
+    const turn = (it: PlaylistItem) => { played.add(it.id); last = it; };
+    /** everything has had its turn: they all get another */
+    const round = () => { if (pool.every((x) => played.has(x.id))) for (const x of pool) played.delete(x.id); };
+    if (last) turn(last);
+    const next: NonNullable<Playlist["queue"]> = [];
+    for (const e of q) {
+      const it = byId.get(e.id);
+      if (!it) continue;
+      round();
+      if (e.by === "order" ? !pool.includes(it) : !e.by && !eligible(pool, played, last).includes(it)) continue;
+      next.push(e);
+      turn(it);
+    }
+    while (next.length < AHEAD && pool.length) {
+      round();
+      const it = draw(eligible(pool, played, last));
+      if (!it) break;
+      next.push({ id: it.id });
+      turn(it);
+    }
+    this.p.queue = next.slice(0, Math.max(AHEAD, next.filter((e) => e.by).length));
+  }
+  /** Put a replay in the queue: at the front ("play next") unless a place is given. */
+  queueAdd(id: string, at = 0) {
+    if (!this.p.items.some((x) => x.id === id)) return;
+    // the others stay in the order the operator saw when they changed it
+    const q = (this.p.queue ?? []).filter((e) => e.id !== id).map((e) => ({ ...e, by: e.by ?? "order" as const }));
+    q.splice(Math.max(0, Math.min(q.length, Number(at) || 0)), 0, { id, by: "panel" });
+    this.p.queue = q;
+    this.changed(true);
+  }
+  /** Not this time: out of the queue, and its turn this round is given up (else the draw could bring it straight back). */
+  queueSkip(id: string) {
+    this.p.queue = (this.p.queue ?? []).filter((e) => e.id !== id);
+    if (!this.p.played!.includes(id) && this.p.items.some((x) => x.id === id)) this.p.played = [...this.p.played!, id];
+    this.changed(true);
+  }
+  /** Draw the whole queue again. */
+  queueRedraw() { this.p.queue = []; this.changed(true); }
+  /** Switch replays on or off (by id): one that is off stays in the list but is never drawn. */
+  use(ids: string[], on: boolean) {
+    const refs = this.p.items.filter((x) => ids.includes(x.id)).map((x) => x.ref);
+    const off = new Set(this.p.off ?? []);
+    for (const r of refs) on ? off.delete(r) : off.add(r);
+    this.p.off = [...off];
+    if (!on) this.p.queue = (this.p.queue ?? []).filter((e) => !ids.includes(e.id));
+    this.p.scope = this.scope();
+    this.changed(true);
+  }
+
   /** A replay for Getting Ready is a glimpse, not a turn. */
   private passing(kind = this.pool().kind) { return kind === "lineup" || kind === "teams"; }
 
@@ -131,7 +225,7 @@ export class PlaylistControl {
     }
     const key = (x: PlaylistItem) => `${x.team}\n${x.player ?? ""}\n${x.ref}`;
     const before = this.p.items.length;
-    let structural = false;
+    let structural = false, joined = false;
     this.p.items = this.p.items.filter((x) => !x.team || want.has(key(x)));
     if (this.p.items.length !== before) structural = true;
     const have = new Set(this.p.items.filter((x) => x.team).map(key));
@@ -140,8 +234,10 @@ export class PlaylistControl {
       const it: PlaylistItem = { id: rand(), ref: w.ref, info: null, team: w.team, ...(w.player ? { player: w.player } : {}) };
       this.p.items.push(it);
       this.resolve(it);
-      structural = true;
+      structural = joined = true;
     }
+    // newcomers get the same chance at the front of the queue as everyone: what the server drew is drawn again
+    if (joined) this.p.queue = this.p.queue!.filter((e) => e.by);
     this.out = new Set(teams.filter((t) => t.out).map((t) => t.name.toLowerCase()));
     this.focus = focus && (focus.teams.length || focus.players.length)
       ? { teams: focus.teams.map((n) => n.toLowerCase()), players: focus.players.map((n) => n.toLowerCase()) } : null;
@@ -157,8 +253,8 @@ export class PlaylistControl {
       // Getting Ready has come on: someone about to play, now. Or it has gone: a fresh replay from the mix, not the
       // rest of the glimpse. Otherwise a replay that no longer belongs gives way only while nothing is on stream.
       const glimpse = this.passing(pool.kind);
-      if (glimpse !== !!this.p.current!.passing) this.switchTo(this.pick("shuffle"));
-      else if (!pool.items.includes(cur) && !onAir) this.switchTo(this.pick("shuffle"));
+      if (glimpse !== !!this.p.current!.passing) this.advance();
+      else if (!pool.items.includes(cur) && !onAir) this.advance();
     }
     if (structural || moved) this.changed(structural);
   }
@@ -170,15 +266,11 @@ export class PlaylistControl {
   /** Everything gets its turn again from now. */
   resetPlayed() { this.p.played = []; this.changed(true); }
 
-  /** What plays after the current one (null in shuffle: it is picked when the song ends). */
+  /** What plays after the current one (null while Getting Ready glimpses: those are picked as they come). */
   upNext(): PlaylistItem | null {
-    const items = this.pool().items;
-    if (!items.length) return null;
-    const mode = this.modeNow();
-    if (mode === "repeat") return this.current;
-    if (mode === "shuffle") return null;
-    const i = items.findIndex((x) => x.id === this.p.current?.id);
-    return items[(i + 1) % items.length];
+    if (this.passing()) return null;
+    if (this.p.mode === "repeat" && this.current) return this.current;
+    return this.p.items.find((x) => x.id === this.p.queue?.[0]?.id) ?? null;
   }
 
   // ---------------------------------------------------------------- editing
@@ -207,50 +299,30 @@ export class PlaylistControl {
     this.p.items.splice(i, 1);
     this.p.played = (this.p.played ?? []).filter((x) => x !== id);      // its mark goes with it
     this.p.scope = this.scope();
-    if (wasCurrent) this.switchTo(this.pick(this.modeNow() === "repeat" ? "order" : this.modeNow()));
-    this.changed(true);
-  }
-  move(id: string, to: number) {
-    const i = this.p.items.findIndex((x) => x.id === id);
-    if (i < 0) return;
-    const [it] = this.p.items.splice(i, 1);
-    this.p.items.splice(Math.max(0, Math.min(this.p.items.length, to)), 0, it);
-    this.changed(true);
-  }
-  sort(by: string) {
-    const items = this.p.items;
-    const text = (f: (i: ReplayInfo) => string) => (a: PlaylistItem, b: PlaylistItem) =>
-      (a.info ? f(a.info) : a.ref).localeCompare(b.info ? f(b.info) : b.ref, undefined, { sensitivity: "base" });
-    const num = (f: (i: ReplayInfo) => number | null) => (a: PlaylistItem, b: PlaylistItem) =>
-      (b.info ? f(b.info) ?? -1 : -1) - (a.info ? f(a.info) ?? -1 : -1);
-    if (by === "song") items.sort(text((i) => i.song));
-    else if (by === "player") items.sort(text((i) => i.player));
-    else if (by === "mapper") items.sort(text((i) => i.mapper));
-    else if (by === "stars") items.sort(num((i) => i.stars));
-    else if (by === "acc") items.sort(num((i) => i.acc));
-    else if (by === "length") items.sort((a, b) => (a.info?.duration ?? 0) - (b.info?.duration ?? 0));
-    else if (by === "shuffle") {
-      for (let i = items.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [items[i], items[j]] = [items[j], items[i]];
-      }
-    }
+    if (wasCurrent) { this.p.current = null; this.advance(); }
     this.changed(true);
   }
   setMode(mode: string) {
-    this.p.mode = mode === "shuffle" || mode === "repeat" ? mode : "order";
+    this.p.mode = mode === "repeat" ? "repeat" : "shuffle";
     this.changed(true);
   }
 
   // ---------------------------------------------------------------- playing
   play(id: string) { this.switchTo(this.p.items.find((x) => x.id === id) ?? null); }
-  next() { const mode = this.modeNow(); this.switchTo(this.pick(mode === "repeat" ? "order" : mode)); }
+  next() { this.advance(); }
+  /** The one that was on before this one; this one goes back to the front of the queue. */
   prev() {
-    const items = this.pool().items;
-    const i = items.findIndex((x) => x.id === this.p.current?.id);
-    this.switchTo(items[(Math.max(0, i) - 1 + items.length) % items.length] ?? null);
+    let id: string | undefined;
+    while ((id = this.before.pop()) && !this.p.items.some((x) => x.id === id));
+    if (!id) return this.restart();
+    const cur = this.p.current;
+    if (cur && !cur.passing) this.p.queue = [{ id: cur.id, by: "panel" }, ...(this.p.queue ?? []).filter((e) => e.id !== cur.id)];
+    this.goingBack = true;
+    this.play(id);
+    this.goingBack = false;
   }
-  random() { this.switchTo(this.pick("shuffle")); }
+  private before: string[] = [];
+  private goingBack = false;
   restart() { if (this.current) this.switchTo(this.current); }
   /** Empty the panel's own list. The teams' replays stay: they come from the data source. */
   clear() {
@@ -260,56 +332,15 @@ export class PlaylistControl {
     this.changed(true);
   }
 
-  private pick(mode: string): PlaylistItem | null {
-    const items = this.pool().items;
-    if (!items.length) return null;
-    const i = items.findIndex((x) => x.id === this.p.current?.id);
-    if (mode === "shuffle" && items.length > 1 && this.passing()) return this.glimpse(items);
-    if (mode === "shuffle" && items.length > 1) {
-      // One that has not had its turn yet (and is not the one playing). When every one here has had its turn, they
-      // all get another: their marks are wiped and the draw starts over. Replays outside this pool keep theirs.
-      this.credit();     // the one playing first: it is part of "every one has had its turn"
-      const played = new Set(this.p.played ?? []);
-      // The one on as a glimpse (Getting Ready's, when the break comes back) has had no turn: it is drawn like any
-      // other, from its start. Without this the last replay of a round would be skipped, and a player whose only
-      // unplayed replay happened to be the glimpse would wait behind the others.
-      const glimpsed = !!this.p.current?.passing;
-      const others = items.filter((x) => glimpsed || x.id !== this.p.current?.id);
-      let fresh = others.filter((x) => !played.has(x.id));
-      if (!fresh.length) {
-        const here = new Set(items.map((x) => x.id));
-        this.p.played = (this.p.played ?? []).filter((id) => !here.has(id));
-        this.startedOver = true;       // the one playing was the last of the round: its mark is not put back
-        fresh = items.filter((x) => x.id !== this.p.current?.id);
-      }
-      return this.fairDraw(fresh, items, glimpsed);
-    }
-    if (mode === "repeat") return items[Math.max(0, i)];
-    return items[(i + 1) % items.length];
+  /** On to the next: a glimpse of the lineup on Getting Ready, else the front of the queue. */
+  private advance() {
+    if (this.passing()) return this.switchTo(this.glimpse(this.pool().items));
+    // the one playing first: whether it has had its turn decides what is fair next (a glimpse has had none)
+    this.credit();
+    this.fill();
+    const e = this.p.queue!.shift();
+    this.switchTo(this.p.items.find((x) => x.id === e?.id) ?? null);
   }
-  /**
-   * Whose turn it is: every player in the pool gets one replay on before anyone gets a second, a second before anyone
-   * gets a third, and so on. A player's turns are their replays here that have had theirs this round (the played
-   * marks); of the players with an unplayed replay, those with the fewest turns are drawn from, at random: the player
-   * first, then one of their replays, so someone with eight replays is not eight times as likely as someone with one.
-   * The player whose replay is playing goes again only when nobody else can. A player whose replays have all had
-   * their turn sits out until the round starts over.
-   */
-  private fairDraw(fresh: PlaylistItem[], pool: PlaylistItem[], afterGlimpse = false): PlaylistItem {
-    const played = new Set(this.p.played ?? []);
-    const turns = new Map<string, number>();
-    for (const x of pool) if (played.has(x.id)) turns.set(whose(x), (turns.get(whose(x)) ?? 0) + 1);
-    const byOwner = new Map<string, PlaylistItem[]>();
-    for (const x of fresh) byOwner.set(whose(x), [...(byOwner.get(whose(x)) ?? []), x]);
-    const least = Math.min(...[...byOwner.keys()].map((o) => turns.get(o) ?? 0));
-    let owners = [...byOwner.keys()].filter((o) => (turns.get(o) ?? 0) === least);
-    // (a glimpse was no turn: its player is not held back for it)
-    const now = this.current && !afterGlimpse ? whose(this.current) : null;
-    if (owners.length > 1 && now !== null) owners = owners.filter((o) => o !== now);
-    const theirs = byOwner.get(owners[Math.floor(Math.random() * owners.length)])!;
-    return theirs[Math.floor(Math.random() * theirs.length)];
-  }
-
   /**
    * Getting Ready's next glimpse: the lineup players take turns (the fewest glimpses first, at random among them, not
    * the one on now while anyone else can go), each going through their own replays before repeating one. Its marks
@@ -339,7 +370,6 @@ export class PlaylistControl {
   private glimpseTurns = new Map<string, number>();   // Getting Ready: glimpses per player
   private glimpsed = new Set<string>();   // Getting Ready's glimpses this round (kept apart from the break's `played`)
   private waitingSince = 0;     // when the current one started waiting with a replay scene on stream
-  private startedOver = false;  // pick() has just wiped the marks: every replay had had its turn
 
   /**
    * The replay that is playing has had its turn if it is being played in a break (not as a glimpse on Getting Ready)
@@ -354,10 +384,14 @@ export class PlaylistControl {
   }
 
   private switchTo(it: PlaylistItem | null) {
-    if (!this.startedOver) this.credit();
-    this.startedOver = false;
+    this.credit();
+    const passing = this.passing(), pool = this.mix();
+    // every replay in the mix has had its turn: the round starts over (marks of replays outside it are kept)
+    if (!passing && pool.length && pool.every((x) => this.p.played!.includes(x.id))) this.p.played = this.p.played!.filter((id) => !pool.some((x) => x.id === id));
+    if (!this.goingBack && this.p.current && this.p.current.id !== it?.id) this.before = [...this.before.slice(-29), this.p.current.id];
+    this.p.queue = (this.p.queue ?? []).filter((e) => passing || e.id !== it?.id);
     this.p.current = it
-      ? { id: it.id, startAt: null, pausedAt: null, duration: it.info?.duration ?? 0, switchedAt: Date.now(), ready: false, ...(this.passing() ? { passing: true } : {}) }
+      ? { id: it.id, startAt: null, pausedAt: null, duration: it.info?.duration ?? 0, switchedAt: Date.now(), ready: false, ...(passing ? { passing: true } : {}) }
       : null;
     this.changed(true);
   }
@@ -380,15 +414,14 @@ export class PlaylistControl {
   }
 
   private finished() {
-    this.switchTo(this.pick(this.modeNow()));
+    if (this.p.mode === "repeat" && !this.passing()) this.restart(); else this.advance();
   }
 
   /** Every ~250 ms. `onAir`: a scene with the replay hole is on stream. */
   tick(onAir: boolean, now = Date.now()) {
     const p = this.p;
     if (!p.current && onAir) {
-      const pool = this.pool();
-      if (pool.items.length) this.switchTo(pool.kind === "special" && p.mode !== "shuffle" ? pool.items[0] : this.pick("shuffle"));
+      if (this.pool().items.length) this.advance();
     }
     const c = p.current;
     if (!c) return;

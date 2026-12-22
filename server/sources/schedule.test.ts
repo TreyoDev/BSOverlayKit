@@ -31,6 +31,7 @@ Deno.test("at most seven, the finished ones make room", () => {
   assertEquals(scheduleOf(ms, [], undefined, now).map((r) => r.id), ["m3", "m4", "m5", "m6", "m7", "m8", "m9"]);
 });
 Deno.test("a team's matches so far, seen from its own side", () => {
-  assertEquals(soFar("y", slots), { path: [{ won: false, opponent: "X", score: "1-3" }], record: { won: 0, lost: 1 } });
+  assertEquals(soFar("y", slots), { path: [{ won: false, opponent: "X", people: [], score: "1-3" }], record: { won: 0, lost: 1 } });
+  assertEquals(soFar("y", slots, new Map([["x", [{ name: "Xan", avatar: "" }]]])).path![0].people, [{ name: "Xan", avatar: "" }]);
   assertEquals(soFar("p", slots), { path: [], record: null });
 });

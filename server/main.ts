@@ -33,7 +33,7 @@ const dataAt = (p: string) => new URL(p, new URL(`${DATA}/`, ROOT));
 type Config = {
   title: string; colors: Record<string, string>; crossfade: number; source: string;
   /** `replays: players` (Getting Ready): the scene's replay box shows someone about to play, not the break mix. */
-  scenes: Record<string, { svg: string; vars?: Record<string, string>; label?: string; replays?: string;
+  scenes: Record<string, { svg: string; vars?: Record<string, string>; label?: string; replays?: string; /** the panel shows scenes with the same group together */ group?: string;
     /** A timed scene: put up by a rule it leaves for `then` after this many ms (the panel can change it; 0 = skipped). */ forMs?: number; then?: string }>;
   /** how far behind the players the live (TA) replays are shown, in ms: the buffer that rides out late data */
   liveDelay: number;
@@ -55,7 +55,7 @@ async function loadConfig() {
     const scenes: Config["scenes"] = {};
     for (const s of raw.scenes ?? []) {
       if (typeof s === "string") scenes[s] = { svg: s };
-      else for (const [k, v] of Object.entries(s)) scenes[k] = { svg: (v as any).svg ?? k, vars: (v as any).vars, label: (v as any).label, replays: (v as any).replays,
+      else for (const [k, v] of Object.entries(s)) scenes[k] = { svg: (v as any).svg ?? k, vars: (v as any).vars, label: (v as any).label, replays: (v as any).replays, group: (v as any).group,
         forMs: (v as any).for === undefined ? undefined : parseDuration(typeof (v as any).for === "number" ? `${(v as any).for}ms` : String((v as any).for)), then: (v as any).then };
     }
     config = { title: raw.title ?? "Overlay", colors: raw.colors ?? {}, crossfade: raw.crossfade ?? 400, source: raw.source ?? "sim", scenes, automation: raw.automation ?? [], whiteboard: boardBox(raw.whiteboard), sim: raw.sim ?? {}, bscompstats: raw.bscompstats ?? {}, header: raw.header ?? "", hsv: String(raw.hsv ?? ""),
@@ -842,6 +842,7 @@ const panelMsg = async () => ({
   ...stateMsg(), staging: !!show.staging, staged: show.staged ? { ...stagedView(), playlist: undefined, staged: undefined } : null,
   stagedDiffers: stagedDiffers(), airMoved: !!show.staged && show.staged.airScene !== show.scene,
   playlist: { ...show.playlist, position: position(show.playlist), onAir: replayScenes.has(show.scene) }, live: liveData, scenes: Object.fromEntries(Object.entries(config.scenes).map(([k, v]) => [k, v.label ?? k])),
+  sceneGroups: Object.fromEntries(Object.entries(config.scenes).map(([k, v]) => [k, v.group ?? ""])),
   timedScenes: Object.entries(config.scenes).filter(([, v]) => v.then).map(([k, v]) => ({ scene: k, label: v.label ?? k, then: config.scenes[v.then!]?.label ?? v.then, seconds: secondsFor(k) })), soundScenes: [...soundScenes],
   source: { name: source.name, status: source.status(), panel: source.panel?.() ?? null },
   test: { mode: testMode, since: testSince, sim: !(ownSource instanceof SimSource), from: testFrom, error: testError,
@@ -936,14 +937,15 @@ const actions: Record<string, (a: any) => unknown> = {
   },
   // live gameplay from a TA bridge or tools/mock-ta (see LiveState in model.ts)
   live: (a) => setLive(a),
-  // the replay playlist: { action: "playlist", op: "add", refs: [...] } and play / next / prev / random / restart /
-  // remove / move / sort / mode / clear (see server/playlist.ts)
+  // the replay playlist: { action: "playlist", op: "add", refs: [...] } and play / next / prev / restart / remove / queue (id, at) /
+  // skip / redraw / use (ids, on) / mode / clear (see server/playlist.ts)
   playlist: (a) => {
     const ops: Record<string, () => void> = {
       add: () => playlist.add(Array.isArray(a.refs) ? a.refs : String(a.refs ?? "").split("\n")),
       play: () => playlist.play(String(a.id)), next: () => playlist.next(), prev: () => playlist.prev(),
-      random: () => playlist.random(), restart: () => playlist.restart(), remove: () => playlist.remove(String(a.id)),
-      move: () => playlist.move(String(a.id), Number(a.to)), sort: () => playlist.sort(String(a.by)),
+      restart: () => playlist.restart(), remove: () => playlist.remove(String(a.id)),
+      queue: () => playlist.queueAdd(String(a.id), Number(a.at) || 0), skip: () => playlist.queueSkip(String(a.id)), redraw: () => playlist.queueRedraw(),
+      use: () => playlist.use((Array.isArray(a.ids) ? a.ids : [a.id]).map(String), !!a.on),
       mode: () => playlist.setMode(String(a.mode)), clear: () => playlist.clear(),
       followTeams: () => playlist.setFollowTeams(!!a.on),
       resetPlayed: () => playlist.resetPlayed(),

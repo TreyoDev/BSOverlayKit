@@ -147,10 +147,10 @@ export function scheduleOf(matches: any[], slots: Slot[], format: string | undef
   return rows.slice(0, 7);
 }
 /** A team's matches so far in the bracket. */
-export function soFar(teamId: string, slots: Slot[]): Pick<SideData, "record" | "path"> {
+export function soFar(teamId: string, slots: Slot[], people?: Map<string, { name: string; avatar: string }[]>): Pick<SideData, "record" | "path"> {
   const path = slots.filter((s) => s.winnerId && s.teamA && s.teamB && (s.teamA.id === teamId || s.teamB.id === teamId)).map((s) => {
     const isA = s.teamA!.id === teamId;
-    return { won: s.winnerId === teamId, opponent: (isA ? s.teamB! : s.teamA!).name, score: s.match ? (isA ? `${s.match.a}-${s.match.b}` : `${s.match.b}-${s.match.a}`) : "" };
+    return { won: s.winnerId === teamId, opponent: (isA ? s.teamB! : s.teamA!).name, people: people?.get((isA ? s.teamB! : s.teamA!).id) ?? [], score: s.match ? (isA ? `${s.match.a}-${s.match.b}` : `${s.match.b}-${s.match.a}`) : "" };
   });
   return { path, record: path.length ? { won: path.filter((p) => p.won).length, lost: path.filter((p) => !p.won).length } : null };
 }
@@ -172,6 +172,7 @@ export class BscsSource implements DataSource {
   #matches: { id: string; label: string; state: string }[] = [];
   #schedule: (ScheduleItem & { id: string })[] = [];
   #seeds = new Map<string, number>();     // team id -> seed in the followed bracket
+  #squads = new Map<string, { name: string; avatar: string }[]>();     // team id -> everyone on it
   #slots: Slot[] = [];                    // that bracket's matches
   #status = "not connected";
   #abort: AbortController | null = null;
@@ -333,6 +334,7 @@ export class BscsSource implements DataSource {
       if (!bracketId) { this.#seeds.clear(); this.#slots = []; }
       if (bracketId) {
         const b = await this.#api(`/brackets/${bracketId}`);
+        this.#squads = new Map((t.teams ?? []).map((x: Team) => [x.id, x.players.map((p) => ({ name: p.name, avatar: this.#abs(p.avatar) }))]));
         this.#seeds = new Map((b.bracket?.teams ?? []).map((x: any) => [x.id, x.seed]));
         this.#slots = ((b.bracket?.slots ?? []) as Slot[]).filter((s) => !s.passThrough);
         this.#bracket = this.#bracketData(b.bracket);
@@ -667,7 +669,7 @@ export class BscsSource implements DataSource {
         ...blankSide(), ...this.#teamInfo(team), initials: team.name.slice(0, 1), points: m.scoreboard[s] + (pendingMap && sideOf(pendingMap.result.winnerId) === s ? 1 : 0),
         avatar: perMap === 1 ? playersOf(s)[0]?.avatar ?? "" : "",
         players: playersOf(s), roster: team.players.map((p) => p.name),
-        members: team.players.map((p) => ({ name: p.name, avatar: this.#abs(p.avatar) })), seed: this.#seeds.get(team.id) ?? null, ...soFar(team.id, this.#slots),
+        members: team.players.map((p) => ({ name: p.name, avatar: this.#abs(p.avatar) })), seed: this.#seeds.get(team.id) ?? null, ...soFar(team.id, this.#slots, this.#squads),
         // the side's points as the site gives them: the mean of its players' own (worked out from the runs that count)
         acc: go?.accEquivalent ?? null, matchPoints: sidePoints((go?.runs ?? []).map((r) => r.points)), score: (go?.runs ?? []).reduce((t, r) => t + (r.score || 0), 0),
         finished: !!go?.complete, leading: (go?.accEquivalent ?? 0) > (other?.accEquivalent ?? 0), winner: winner === s,

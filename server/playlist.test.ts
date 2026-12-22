@@ -88,13 +88,13 @@ Deno.test("a team that is knocked out leaves the mix; when it is back in (a resu
   assert(seen.has("b1-x") && seen.has("b2-x"), "did not return");
 });
 
-Deno.test("everyone out: your own list; that empty too: every team's; players' replays switched off: only your own, in its order", () => {
+Deno.test("everyone out: your own list; that empty too: every team's; players' replays switched off: only your own", () => {
   const allOut = TEAMS.map((t) => ({ ...t, out: true }));
   let pc = make(); pc.setTeams(allOut, null, false);
   assert(pc.p.scope?.kind === "special", `kind ${pc.p.scope?.kind}`);
   pc = make([]); pc.setTeams(allOut, null, false);
   assert(pc.p.scope?.kind === "all", `kind ${pc.p.scope?.kind}`);
-  pc = make(); pc.setFollowTeams(false); pc.setMode("order");
+  pc = make(); pc.setFollowTeams(false);
   assert(pc.p.scope?.kind === "special", `kind ${pc.p.scope?.kind}`);
   pc.next(); const a = cur(pc).ref; pc.next(); const b = cur(pc).ref; pc.next();
   assert(a !== b && cur(pc).ref === a && a.startsWith("caster"), `order ${a} ${b} ${cur(pc).ref}`);
@@ -270,4 +270,48 @@ Deno.test("a replay that was only ever a glimpse still gets its turn: the round 
     const second = cur(pc).player;
     assert([first, second].sort().join() === "Abe,Bob", `after the glimpse ${first} then ${second} played: Abe and Bob were waiting`);
   }
+});
+
+// ---------------------------------------------------------------- the queue: what plays next is known, and can be changed
+const refs = (pc: PlaylistControl) => pc.p.queue!.map((e) => pc.p.items.find((x) => x.id === e.id)!.ref);
+const idOf = (pc: PlaylistControl, ref: string) => pc.p.items.find((x) => x.ref === ref)!.id;
+
+Deno.test("the queue says what comes: nothing plays that it did not announce, and it stays five long", () => {
+  const pc = makeUneven();
+  pc.next();
+  for (let i = 0; i < 60; i++) {
+    assert(pc.p.queue!.length === 5, `queue of ${pc.p.queue!.length}`);
+    const said = pc.upNext()!.ref;
+    playFor(pc, 100); pc.next();
+    assert(cur(pc).ref === said, `announced ${said}, played ${cur(pc).ref}`);
+  }
+});
+Deno.test("play next goes first and stays; skip gives up this round's turn; redraw keeps the rules", () => {
+  const pc = make(); pc.next();
+  const c = idOf(pc, "c1-x");                    // Charlie is out: only an operator can bring it on
+  const saw = refs(pc);
+  pc.queueAdd(c); assert(refs(pc).join() === ["c1-x", ...saw].join(), `first, the rest as they were: ${saw} -> ${refs(pc)}`);
+  pc.queueAdd(c, 2); assert(refs(pc)[2] === "c1-x" && refs(pc).filter((r) => r === "c1-x").length === 1, `moved: ${refs(pc)}`);
+  pc.queueAdd(c, 0); playFor(pc, 100); pc.next(); assert(cur(pc).ref === "c1-x", "not played next");
+  const gone = refs(pc)[0]; pc.queueSkip(idOf(pc, gone));
+  assert(refs(pc)[0] !== gone && pc.p.played!.includes(idOf(pc, gone)), "skipped one came straight back");
+  pc.queueRedraw(); assert(pc.p.queue!.length === 5 && !refs(pc).includes("c1-y"), `redrawn: ${refs(pc)}`);
+});
+Deno.test("a replay switched off is never drawn, not even for Getting Ready, and comes back when switched on", () => {
+  const pc = make(); pc.next();
+  pc.use([idOf(pc, "a1-x"), idOf(pc, "a2-x")], false);
+  for (let i = 0; i < 60; i++) { playFor(pc, 100); pc.next(); assert(!["a1-x", "a2-x"].includes(cur(pc).ref), `drew ${cur(pc).ref}`); }
+  pc.setTeams(TEAMS, { teams: ["Alpha"], players: ["Abe", "Ann"] }, true); assert(cur(pc).ref === "a1-y", `glimpse ${cur(pc).ref}`);
+  pc.setTeams(TEAMS, null, true); pc.use([idOf(pc, "a2-x")], true);
+  const seen = new Set<string>(); for (let i = 0; i < 20; i++) { playFor(pc, 100); pc.next(); seen.add(cur(pc).ref); }
+  assert(seen.has("a2-x") && !seen.has("a1-x"), `seen ${[...seen]}`);
+});
+Deno.test("previous goes back and next returns; repeat stays until switched off; one replay alone keeps going", () => {
+  const pc = make(); pc.next(); const a = cur(pc).ref; playFor(pc, 100); pc.next(); const b = cur(pc).ref;
+  pc.prev(); assert(cur(pc).ref === a && pc.upNext()!.ref === b, `back to ${cur(pc).ref}, then ${pc.upNext()?.ref}`);
+  pc.next(); assert(cur(pc).ref === b, "did not return");
+  pc.setMode("repeat"); assert(pc.upNext()!.ref === b, "repeat not announced");
+  playFor(pc, 101); pc.tick(true); assert(cur(pc).ref === b, "did not repeat");
+  const one = new PlaylistControl(emptyPlaylist(), () => {}); one.add(["solo"]);
+  for (let i = 0; i < 3; i++) { one.next(); assert(cur(one).ref === "solo", "stopped"); playFor(one, 100); }
 });

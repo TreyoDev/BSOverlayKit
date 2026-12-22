@@ -117,7 +117,7 @@ export function evalCond(ctx, cond) {
  * Walk an SVG subtree and collect bindings. `scope` lets repeat clones resolve `item.…`.
  * Returns { bindings: [...], names: Map(name -> [elements]), feeds: [...] }.
  */
-export function collect(root, env) {
+export function collect(root, env, inClone = false) {
   const result = { bindings: [], names: new Map(), feeds: [], repeats: [], fx: [] };
   const walk = (el, inRepeat) => {
     if (!(el instanceof SVGElement)) return;
@@ -154,13 +154,13 @@ export function collect(root, env) {
       result.fx.push(makeFx(el, t.fx, env));
       return; // the element is replaced by the effect's canvas
     }
-    if (t.repeat !== undefined && !inRepeat) {
+    if (t.repeat !== undefined) {
       result.repeats.push(repeatBinding(el, t.repeat, env));
       return; // its children are a template, bound per clone
     }
     for (const c of [...el.children]) walk(c, inRepeat);
   };
-  walk(root, false);
+  walk(root, inClone);
   result.bindings.push(...result.repeats);
   return result;
 }
@@ -637,7 +637,7 @@ function repeatBinding(group, path, env) {
         // in its place before its layers are read: a glass shape lines its background up with where it is
         g.setAttribute("transform", place(clones.length, items.length));
         group.append(g);
-        clones.push({ g, sub: collect(g, env) });
+        clones.push({ g, sub: collect(g, env, true) });
       }
       while (clones.length > items.length) clones.pop().g.remove();
       // a list that grew or shrank can move every copy (a centred row, a pool that now needs two rows)

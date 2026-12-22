@@ -19,22 +19,23 @@ hsv: msu/MSU-HSV.json
 liveDelay: 5000ms
 
 # Scenes, in the order the panel shows them. svg: is the file in design/ without .svg.
+# group: which row of the panel's scene buttons it is in
 scenes:
-  - starting: { svg: msu/starting, label: "Starting Soon" }
-  - intermission: { svg: msu/intermission, label: "Intermission" }
-  - brb: { svg: msu/brb, label: "Be Right Back" }
-  - casters: { svg: msu/casters, label: "Casters" }
-  - schedule: { svg: msu/schedule, label: "Schedule" }
+  - starting: { svg: msu/starting, label: "Starting Soon", group: Breaks }
+  - intermission: { svg: msu/intermission, label: "Intermission", group: Breaks }
+  - brb: { svg: msu/brb, label: "Be Right Back", group: Breaks }
+  - casters: { svg: msu/casters, label: "Casters", group: Breaks }
+  - schedule: { svg: msu/schedule, label: "Schedule", group: Breaks }
   # for / then: a timed scene. Put up by a rule below it moves on by itself (the panel's "Timed scenes" card changes
   # how long, 0 skips it); picked by hand it stays until you leave it.
-  - intro: { svg: msu/intro, label: "Match Intro", for: 20s, then: picks }
-  - picks: { svg: msu/picks, label: "Picks & Bans" }
+  - intro: { svg: msu/intro, label: "Match Intro", group: Match, for: 20s, then: picks }
+  - picks: { svg: msu/picks, label: "Picks & Bans", group: Match }
   # replays: players = its replay box shows someone who is about to play (the other scenes play the break mix)
-  - ready: { svg: msu/ready, label: "Getting Ready", replays: players }
-  - match: { svg: msu/match, label: "Match" }
-  - recap: { svg: msu/recap, label: "Song Summary", for: 10s, then: picks }
-  - bracket: { svg: msu/bracket, label: "Bracket" }
-  - final: { svg: msu/final, label: "Final" }
+  - ready: { svg: msu/ready, label: "Getting Ready", group: Match, replays: players }
+  - match: { svg: msu/match, label: "Match", group: Match }
+  - recap: { svg: msu/recap, label: "Song Summary", group: Match, for: 10s, then: picks }
+  - bracket: { svg: msu/bracket, label: "Bracket", group: Results }
+  - final: { svg: msu/final, label: "Final", group: Results }
 
 # Side colours, used by color:a / color:b / color:item.winner in the designs.
 colors:

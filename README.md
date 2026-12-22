@@ -47,10 +47,10 @@ window open while you work; close it (or Ctrl+C) to stop.
 
 In the panel:
 
-- The **preview** at the top right is the overlay, exactly as OBS shows it. **open** (next to it) gives you the
+- The **On air** preview is the overlay, exactly as OBS shows it. **Open** (next to it) gives you the
   overlay alone in a tab, full size, on a checkered background where the stream would show through.
 - **Scene** buttons switch scene. Untick **Auto-switch** so scenes stay where you put them.
-- **Simulator** card: **Next step** walks a match forward one step at a time (each ban, each pick, loading, playing,
+- **Simulator** (Show tab): **Next step** walks a match forward one step at a time (each ban, each pick, loading, playing,
   result); **Auto-play match** runs the whole thing; **Reset** starts over. Use it to see each scene in every state:
   a banned map, a map being played, a lead changing, a winner.
 
@@ -135,28 +135,30 @@ The `data/` folder is your own preview's settings and is never part of what you 
 ```
 
 - **Panel:** <http://127.0.0.1:8095>. `HOST_CODE=yourcode ./run.sh` sets the login code.
-- **OBS:** Sources → + → Browser, the URL from the panel's OBS card, 1920 × 1080, tick **Control audio via OBS**.
+- **OBS:** Sources → + → Browser, the URL from the panel's Setup tab, 1920 × 1080, tick **Control audio via OBS**.
 - **Match data** comes from a data source, set by `source:` in `overlay.yaml` or `KIT_SOURCE`: `sim` (the simulator,
   the default) or `bscompstats` (a tournament on a BSCompStats site: picks, bans, lineups, scores, the bracket, and
   live gameplay from TournamentAssistant). The designs are the same for both.
 - **Auto-switch** follows the `automation:` rules in `overlay.yaml` (Picks & Bans → Getting Ready → Match → …).
-- **Replay playlist:** breaks play a shuffled mix of the replays you add in the panel and those of the players still
-  in the bracket; Getting Ready plays someone who is about to play. Needs a replay viewer (ChroViewer) for the
-  video; see `DEPLOY.md`.
+- **Replays in the breaks:** the panel's **Replays** tab. *Up next* is what will play, drawn ahead by the server from the
+  guests' replays you add and those of every team still in the bracket, so that every player gets a turn before anyone
+  gets a second. Drag to reorder, ✕ to skip one this round, **Play next** to put any replay from the library first,
+  and untick a replay or a whole team to leave it out. Getting Ready shows someone who is about to play instead; the
+  queue waits meanwhile.
 - **Casters from Discord:** with the caster bot ([`discord-bot/`](discord-bot/README.md)) whoever is in the casting
   voice channel is on the Casters scene, their ring glows while they talk, and their voices are on stream (mixed in
-  the panel's Sound card). The panel's Casters card picks the
+  the panel's Sound tab). The panel's People tab picks the
   channel and who is shown; without the bot, casters are typed in there.
 - **Players deafened while they play:** the same bot server-deafens each player in the players' voice channel for
   the length of their TournamentAssistant song, and undeafens them whatever happens
-  ([`discord-bot/README.md`](discord-bot/README.md), "Nobody is left deaf"). The panel's Players' voice channel
-  card picks the channel and says which Discord account is which player.
+  ([`discord-bot/README.md`](discord-bot/README.md), "Nobody is left deaf"). The panel's People tab, *Deafen players while they play*,
+  picks the channel and says which Discord account is which player.
 - **Generic starter scenes** (not MSU): `OVERLAY=overlay.starter.yaml ./run.sh`.
 
 ### Staging: look before it goes on air
 
 Tick **Staging** at the top of the panel (it works like OBS's Studio Mode). From then on the scene buttons and the
-text cards (top bar, casters, up next, be right back, ticker: the ones with an amber edge) edit **Next**, not what
+text cards (event text, casters, up next, the countdowns: the ones with an amber edge) edit **Next**, not what
 viewers see. The panel shows two previews, **On air** (red) and **Next** (amber); **Go live** puts the whole staged
 set on air in one step with the normal crossfade, **Discard** throws it away.
 
@@ -164,7 +166,7 @@ set on air in one step with the normal crossfade, **Discard** throws it away.
   delay and the replay settings.
 - **Auto-switch only ever acts on air.** If a rule changes the on-air scene while you have something staged, Next
   stays exactly as you set it.
-- **Emergency:** the Scene card has "Switch on air now", which skips staging.
+- **Emergency:** set "Scene buttons change" to **On air, right now**: the next scene you press skips staging, once.
 - The Next preview never draws replays: its video boxes stay dark.
 
 ### HTTP API (Stream Deck, scripts, the caster bot)
@@ -182,7 +184,7 @@ set on air in one step with the normal crossfade, **Discard** throws it away.
 | `{"action":"starting","minutes":15}` | Starting Soon's countdown, the same three ways |
 | `{"action":"sceneSeconds","scene":"recap","seconds":10}` | how long a timed scene (`intro`, `recap`) stays; 0 skips it |
 | `{"action":"upNext","a":"Team 1","b":"Team 2","text":"Winners Final"}` | the Casters scene's "up next" block (`{"action":"upNext"}` hides it) |
-| `{"action":"playlist","op":"add","refs":["<replay link>"]}` | add replays to the playlist (`next`, `prev`, `random`, `clear`, `resetPlayed` …) |
+| `{"action":"playlist","op":"add","refs":["<replay link>"]}` | add replays to the playlist (`next`, `prev`, `restart`, `queue` with `id` and `at`, `skip`, `redraw`, `use` with `ids` and `on`, `mode` `shuffle`/`repeat`, `clear`, `resetPlayed`) |
 | `{"action":"source","control":"next"}` | simulator step (`reset`, `auto`, `speed`, `hold`) |
 
 `GET /api/state` (same header) returns the current data, `show` (what is on air), `staging`, `staged` and

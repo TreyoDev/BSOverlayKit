@@ -28,7 +28,7 @@ export interface SideData {
   members?: { name: string; avatar: string }[];   // the same people with their pictures (Match Intro)
   /** Matches won and lost so far in the bracket (null: no bracket, or none played yet), and each of them. */
   record?: { won: number; lost: number } | null;
-  path?: { won: boolean; opponent: string; score: string }[];
+  path?: { won: boolean; opponent: string; score: string; /** who is on the other team */ people?: { name: string; avatar: string }[] }[];
   avatar: string;          // image URL ("" = none)
   /** The team's mark: "star" (the default), "msu" (the MSU Esports shield) or "image" (`logo` is its address). */
   logoKind: "star" | "msu" | "image";
@@ -211,7 +211,11 @@ export interface Playlist {
   scope?: { kind: "lineup" | "teams" | "mix" | "special" | "all" | "none"; names: string[]; out: string[] };
   /** Replays that have had their turn in a break (ids). When every one in the mix has, they all get another. */
   played?: string[];
-  mode: "order" | "shuffle" | "repeat";   // what plays when a song ends
+  mode: "shuffle" | "repeat";             // repeat: the one that is on, again and again
+  /** What plays next, in order, drawn ahead by the server. `by: "panel"`: the operator put it there. */
+  queue?: { id: string; by?: "panel" | "order" }[];
+  /** Replays (their links) switched off in the panel: listed, never drawn. */
+  off?: string[];
   current: {
     id: string;
     startAt: number | null;               // epoch ms of song time 0 (null: waiting for the viewer to load)

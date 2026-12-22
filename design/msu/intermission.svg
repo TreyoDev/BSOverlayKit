@@ -22,7 +22,7 @@
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
     <clipPath id="hole"><path clip-rule="evenodd" d="M0,0 H1920 V1080 H0 Z M611,171 H1813 A16,16 0 0 1 1829,187 V892 A16,16 0 0 1 1813,908 H611 A16,16 0 0 1 595,892 V187 A16,16 0 0 1 611,171 Z"/></clipPath>
-    <linearGradient id="frameGrad" gradientUnits="userSpaceOnUse" x1="0" y1="163" x2="0" y2="915"><stop offset="0" stop-color="#5e0c23"/><stop offset=".85" stop-color="#000"/></linearGradient>
+    <linearGradient id="frameGrad" gradientUnits="userSpaceOnUse" x1="0" y1="163" x2="0" y2="915"><stop offset="0" stop-color="#b3233f"/><stop offset="1" stop-color="#5e0c23"/></linearGradient>
     <!-- replay playlist: cover/avatar shapes and the blurred cover behind the "up next" card -->
     <clipPath id="npCover"><rect x="66" y="668" width="128" height="128" rx="10"/></clipPath>
     <clipPath id="npAvatar"><circle cx="92" cy="858" r="25"/></clipPath>

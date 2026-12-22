@@ -3,7 +3,7 @@ import { makeBoard } from "/engine/board.js";
 const $ = (s) => document.querySelector(s);
 let S = null, ws, reqId = 0;
 // With staging on, the scene buttons and text cards edit the staged copy ("Next"); { air: true } forces on air.
-const STAGEABLE = new Set(["scene", "header", "upNext", "brb", "casters", "castersFrom", "ticker"]);
+const STAGEABLE = new Set(["scene", "header", "upNext", "brb", "starting", "casters", "castersFrom", "ticker"]);
 const send = (action, { air, ...args } = {}) => ws?.readyState === 1 && ws.send(JSON.stringify({ ...args, action, reqId: ++reqId,
   ...(S?.staging && !air && STAGEABLE.has(action) ? { staged: true } : {}) }));
 /** The side the cards edit: the staged show while staging, else what is on air. */
@@ -183,6 +183,16 @@ function render() {
   if (JSON.stringify(up) !== upShown) { upShown = JSON.stringify(up); $("#upA").value = up.a ?? ""; $("#upB").value = up.b ?? ""; $("#upText").value = up.text ?? ""; }
   $("#brbTitle").value = sh.brb.title;
   $("#brbMsg").value = sh.brb.message;
+  // timed scenes (acts on air, never staged): not redrawn while one is being typed in
+  if (!document.activeElement?.dataset.timed) $("#timedRows").innerHTML = (S.timedScenes ?? []).map((t) => `<div><label>${esc(t.label)} (then ${esc(t.then)})</label><input type="number" min="0" max="600" data-timed="${esc(t.scene)}" value="${t.seconds}"></div>`).join("");
+  $("#timedCard").style.display = S.timedScenes?.length ? "" : "none";
+  // the countdowns: when each reaches 0:00 (the minutes and clock boxes are only what you type next)
+  for (const [k, end] of [["brb", sh.brb.endsAt], ["starting", sh.starting?.endsAt]]) {
+    const pending = S.staging && S.staged?.[k === "brb" ? "brbMinutes" : "startingMinutes"];
+    $(`.timer-now[data-timer="${k}"]`).textContent = pending ? `Counts down ${pending} min from "Go live".`
+      : end > Date.now() ? `Reaches 0:00 at ${new Date(end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
+      : end ? "Reached 0:00 (shows 0:00)." : "No countdown shown.";
+  }
   $("#ticker").value = sh.ticker.join("\n");
   $("#feedA").value = sh.feeds.a ?? "";
   $("#feedB").value = sh.feeds.b ?? "";
@@ -284,6 +294,20 @@ document.addEventListener("click", (e) => {
     send("testMode", { mode: t.dataset.test, ...(t.dataset.test === "rehearsal" ? { from: $("#testFrom").value } : {}) });
   }
   if (t.dataset.brb) send("brb", { minutes: Number(t.dataset.brb) });
+  if (t.dataset.toff) send(t.dataset.toff, { off: true });
+  if (t.dataset.tset) {
+    const k = t.dataset.tset, box = (n) => $(`.timer-row[data-timer="${k}"] [data-t="${n}"]`);
+    const min = Number(box("min").value), at = box("at").value;
+    if (min > 0) send(k, { minutes: min });
+    else if (at) {
+      // a clock time: today, or tomorrow if it has passed already
+      const [h, m] = at.split(":").map(Number), end = new Date();
+      end.setHours(h, m, 0, 0);
+      if (end <= new Date()) end.setDate(end.getDate() + 1);
+      send(k, { at: end.getTime() });
+    } else return tell("Type the minutes, or a clock time.");
+    box("min").value = ""; box("at").value = "";
+  }
   if (t.id === "upSet") send("upNext", { a: $("#upA").value, b: $("#upB").value, text: $("#upText").value });
   if (t.id === "upClear") send("upNext", {});
   if (t.id === "copy") navigator.clipboard.writeText($("#obsUrl").value);
@@ -348,6 +372,7 @@ document.addEventListener("change", (e) => {
     }
     send("staging", { on: el.checked });
   }
+  if (el.dataset.timed) send("sceneSeconds", { scene: el.dataset.timed, seconds: Number(el.value) });
   if (el.id === "speed") send("source", { control: "speed", value: Number(el.value) });
   if (el.dataset.c !== undefined) {
     const rows = {};

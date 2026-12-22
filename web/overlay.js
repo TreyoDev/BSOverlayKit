@@ -156,6 +156,7 @@ function ctxFrom(st) {
       return { aLogoKind: ma.logoKind, aLogo: ma.logo, bLogoKind: mb.logoKind, bLogo: mb.logo, a: n.a ?? "", b: n.b ?? "", teams, label: teams ? n.text ?? "" : "", line: teams ? "" : n.text || n.a || n.b || "", set: !!(n.a || n.b || n.text) };
     })(),
     brb: show.brb ?? {},
+    starting: show.starting ?? {},
     ticker: (show.ticker ?? []).join("     ◆     "),
     show,
     colors: st.colors ?? {},

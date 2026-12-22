@@ -1,0 +1,15 @@
+# Rules for intro.svg (MSU): the two teams before Picks & Bans
+enter:
+  - { target: title, play: slideDown }
+  - { target: side-a, play: slideRight, delay: 200, duration: 700 }
+  - { target: side-b, play: slideLeft, delay: 200, duration: 700 }
+  - { target: vs, play: stamp, delay: 700 }
+
+repeat:
+  a.members: { dy: 92, over: { 6: { dy: 66, scale: 0.75 } } }
+  b.members: { dy: 92, over: { 6: { dy: 66, scale: 0.75 } } }
+  a.path: { dy: 80 }
+  b.path: { dy: 80 }
+
+fx:
+  dust: { amount: 0.6 }

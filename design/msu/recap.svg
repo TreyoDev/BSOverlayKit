@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MSU Esports - Song Summary: how the map just played went, player by player (recap.rules.yaml; how long it stays: overlay.yaml, for:) -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1920" height="1080" viewBox="0 0 1920 1080">
+  <sodipodi:namedview pagecolor="#303030" inkscape:pagecheckerboard="true" inkscape:document-units="px"/>
+  <defs>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9cdb3"/><stop offset="1" stop-color="#d9c499"/></linearGradient>
+    <!-- frosted glass: a shape named "glass" shows the background blurred behind its own fill (docs/DESIGNING.md).
+         These are the tints: neutral, team A (maroon) and team B (cream), and the light edge. -->
+    <linearGradient id="glassTint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e3d6" stop-opacity=".17"/><stop offset="1" stop-color="#3a0816" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="glassMaroon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a01c3c" stop-opacity=".74"/><stop offset="1" stop-color="#5e0c23" stop-opacity=".8"/></linearGradient>
+    <linearGradient id="glassCream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f0df" stop-opacity=".9"/><stop offset="1" stop-color="#e4d6b6" stop-opacity=".86"/></linearGradient>
+    <linearGradient id="glassEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3dc" stop-opacity=".6"/><stop offset="1" stop-color="#fff3dc" stop-opacity=".12"/></linearGradient>
+    <!-- halftone dots laid over the panels -->
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="7" height="7">
+      <circle cx="1.75" cy="1.75" r="1.35" fill="#000"/><circle cx="5.25" cy="5.25" r="1.35" fill="#000"/>
+    </pattern>
+    <filter id="textShadow" x="-10%" y="-30%" width="120%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.2"/><feOffset dy="1.5" result="blur"/>
+      <feFlood flood-color="#12020a" flood-opacity=".9"/><feComposite in2="blur" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="cover"><rect x="330" y="70" width="190" height="190" rx="12"/></clipPath>
+    <clipPath id="ava"><circle cx="154" cy="640" r="42"/></clipPath>
+    <clipPath id="biga"><circle cx="200" cy="700" r="88"/></clipPath>
+    <clipPath id="avb"><circle cx="1064" cy="640" r="42"/></clipPath>
+    <clipPath id="bigb"><circle cx="1110" cy="700" r="88"/></clipPath>
+  </defs>
+  <g inkscape:groupmode="layer" inkscape:label="back">
+    <image inkscape:label="background" href="bg-clean.png" x="0" y="0" width="1920" height="1080" preserveAspectRatio="none"/>
+    <rect inkscape:label="fx:dust" x="0" y="0" width="1920" height="1080" fill="none"/>
+  </g>
+
+  <g inkscape:groupmode="layer" inkscape:label="song">
+    <g inkscape:label="song">
+      <path inkscape:label="glass" d="M300,46 H1644 L1620,284 H276 Z" fill="url(#glassTint)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+      <rect x="330" y="70" width="190" height="190" rx="12" fill="#12020a"/>
+      <g clip-path="url(#cover)"><image inkscape:label="img:last.map.cover" x="330" y="70" width="190" height="190"/></g>
+      <rect x="330" y="70" width="190" height="190" rx="12" fill="none" stroke="url(#cream)" stroke-width="2"/>
+      <text inkscape:label="fit:640" x="556" y="102" style="font-family:Geom Graphic;font-size:20px;letter-spacing:5px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>MAP {last.index} · SONG SUMMARY</tspan></text>
+      <text inkscape:label="{last.map.name | upper} fit:660 " x="554" y="160" style="font-family:Shader;font-size:46px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:1.66;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>SONG NAME</tspan></text>
+      <text inkscape:label="fit:660" x="556" y="200" style="font-family:Geom Graphic;font-size:24px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.95"><tspan>{last.map.artist}</tspan></text>
+      <text inkscape:label="show:last.map.mapper fit:660" x="556" y="240" style="font-family:Geom Graphic;font-size:20px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.8"><tspan>mapped by {last.map.mapper} · {last.map.difficulty}</tspan></text>
+      <text x="1420" y="102" style="font-family:Geom Graphic;font-size:16px;letter-spacing:4px;text-anchor:middle;fill:url(#cream);opacity:0.85"><tspan>MATCH SCORE</tspan></text>
+      <text inkscape:label="#points" x="1420" y="196" style="font-family:Shader;font-size:80px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:2.88;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{a.points}-{b.points}</tspan></text>
+      <text x="1420" y="240" style="font-family:Geom Graphic;font-size:16px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);opacity:0.8"><tspan>FIRST TO {match.need}</tspan></text>
+    </g>
+  </g>
+
+  <g inkscape:groupmode="layer" inkscape:label="verdict">
+    <g inkscape:label="verdict">
+      <g inkscape:label="show:last.winner">
+      <text inkscape:label="fit:1500" x="960" y="360" style="font-family:Shader;font-size:50px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.80;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{last.winnerName | upper} TAKES MAP {last.index}</tspan></text>
+      <text inkscape:label="show:last.diff" x="960" y="402" style="font-family:Geom Graphic;font-size:24px;letter-spacing:4px;text-anchor:middle;fill:url(#cream);opacity:0.9"><tspan>BY {last.diff | gap}</tspan></text>
+    </g>
+      <g inkscape:label="hide:last.winner" style="display:none">
+      <text inkscape:label="fit:1500" x="960" y="360" style="font-family:Shader;font-size:50px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.80;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>MAP {last.index} IS A TIE</tspan></text>
+    </g>
+    </g>
+  </g>
+
+  <g inkscape:groupmode="layer" inkscape:label="side-a">
+    <g inkscape:label="side-a">
+      <path inkscape:label="glass" d="M80,434 H944 L920,1016 H80 Z" fill="url(#glassMaroon)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+      <g transform="translate(-212.0 -36.0) scale(1.0)"><g inkscape:label="state:a.logoKind"><g inkscape:label="when:msu"><path transform="translate(322.00 492.00) scale(0.10751)" fill="url(#cream)" fill-rule="evenodd" d="M-0.5,-0.5 L-0.5,408.5 L232,539 L464.5,408.5 L464.5,-0.5 L422,-0.5 L422,383.5 L232,490 L42,383.5 L42,-0.5 Z M68,-0.5 L68,206.5 L305.5,340.5 L232,381.5 L152,337 L152,288.5 L68,241.5 L68,373.5 L232,465 L396,374 L396,304.5 L152,168.5 L152,135 L232,179 L309,136.5 L309,222.5 L396,271 L396,-0.5 L232,90.5 Z"/></g><g inkscape:label="when:image" style="display:none"><image inkscape:label="img:a.logo" x="318.0" y="492.0" width="58.1" height="58.1" preserveAspectRatio="xMidYMid meet"/></g><g inkscape:label="when:else" style="display:none"><polygon points="347.0,493.7 353.8,513.4 374.6,513.8 358.0,526.4 364.1,546.3 347.0,534.4 329.9,546.3 336.0,526.4 319.4,513.8 340.2,513.4" fill="url(#cream)"/></g></g></g>
+      <text inkscape:label="{a.name | upper} fit:400" x="182" y="498" style="font-family:Shader;font-size:34px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:1.22;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TEAM</tspan></text>
+      <g inkscape:label="hide:match.solo">
+      <text inkscape:label="{last.a.acc | acc}" x="890" y="502" style="font-family:Shader;font-size:46px;letter-spacing:1px;text-anchor:end;fill:url(#cream);stroke:url(#cream);stroke-width:1.66;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'" filter="url(#textShadow)"><tspan>97.43%</tspan></text>
+    </g>
+      <rect x="110" y="540" width="780" height="2" fill="url(#cream)" opacity=".35"/>
+      <g inkscape:label="hide:match.solo">
+      <g inkscape:label="repeat:last.a.players">
+      <g inkscape:label="player">
+      <circle cx="154" cy="640" r="42" fill="#1a0309"/><text inkscape:label="{item.name | first} hide:item.avatar" x="154" y="655" style="font-family:Shader;font-size:41px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.48;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>A</tspan></text><g clip-path="url(#ava)"><image inkscape:label="img:item.avatar" x="112" y="598" width="84" height="84"/></g><circle cx="154" cy="640" r="43" fill="none" stroke="url(#cream)" stroke-width="3"/>
+      <text inkscape:label="{item.name | upper} fit:330" x="218" y="632" style="font-family:Shader;font-size:32px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:1.15;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>PLAYER</tspan></text>
+      <text x="218" y="672" style="font-family:Geom Graphic;font-size:20px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.9"><tspan>{item.score | int}</tspan></text>
+      <g inkscape:label="show:item.misses>=0">
+      <text x="350" y="672" style="font-family:Geom Graphic;font-size:20px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.9"><tspan>{item.misses} MISS</tspan></text>
+    </g>
+      <text inkscape:label="{item.acc | acc}" x="890" y="654" style="font-family:Shader;font-size:48px;letter-spacing:1px;text-anchor:end;fill:url(#cream);stroke:url(#cream);stroke-width:1.73;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'" filter="url(#textShadow)"><tspan>97.43%</tspan></text>
+    </g>
+    </g>
+    </g>
+      <g inkscape:label="show:match.solo" style="display:none">
+      <circle cx="200" cy="700" r="88" fill="#1a0309"/><text inkscape:label="{last.a.players.1.name | first} hide:last.a.players.1.avatar" x="200" y="732" style="font-family:Shader;font-size:86px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:3.10;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>A</tspan></text><g clip-path="url(#biga)"><image inkscape:label="img:last.a.players.1.avatar" x="112" y="612" width="176" height="176"/></g><circle cx="200" cy="700" r="89" fill="none" stroke="url(#cream)" stroke-width="3"/>
+      <text inkscape:label="{last.a.players.1.name | upper} fit:540" x="324" y="650" style="font-family:Shader;font-size:36px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:1.30;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>PLAYER</tspan></text>
+      <text inkscape:label="{last.a.acc | acc} fit:560" x="322" y="762" style="font-family:Shader;font-size:92px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:3.31;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'" filter="url(#textShadow)"><tspan>97.43%</tspan></text>
+      <rect x="110" y="836" width="780" height="2" fill="url(#cream)" opacity=".35"/>
+      <text x="110" y="880" style="font-family:Geom Graphic;font-size:18px;letter-spacing:4px;text-anchor:start;fill:url(#cream);opacity:0.8"><tspan>SCORE</tspan></text>
+      <text inkscape:label="{last.a.score | int} fit:400" x="110" y="936" style="font-family:Shader;font-size:42px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:1.51;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'" filter="url(#textShadow)"><tspan>1,234,567</tspan></text>
+      <g inkscape:label="show:last.a.misses>=0">
+      <text x="590" y="880" style="font-family:Geom Graphic;font-size:18px;letter-spacing:4px;text-anchor:start;fill:url(#cream);opacity:0.8"><tspan>MISSES</tspan></text>
+      <text inkscape:label="{last.a.misses}" x="590" y="936" style="font-family:Shader;font-size:42px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:1.51;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'" filter="url(#textShadow)"><tspan>0</tspan></text>
+    </g>
+    </g>
+      <g inkscape:label="hide:match.solo">
+      <rect x="110" y="918" width="780" height="2" fill="url(#cream)" opacity=".35"/>
+      <text inkscape:label="fit:420" x="110" y="970" style="font-family:Geom Graphic;font-size:24px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.95"><tspan>{last.a.score | int} TOTAL</tspan></text>
+      <text inkscape:label="show:last.a.misses>=0 fit:300" x="890" y="970" style="font-family:Geom Graphic;font-size:24px;letter-spacing:1px;text-anchor:end;fill:url(#cream);opacity:0.95"><tspan>{last.a.misses} MISSES</tspan></text>
+    </g>
+    </g>
+  </g>
+
+  <g inkscape:groupmode="layer" inkscape:label="side-b">
+    <g inkscape:label="side-b">
+      <path inkscape:label="glass" d="M976,434 H1840 V1016 H1000 Z" fill="url(#glassCream)" stroke="url(#glassEdge)" stroke-width="1.5"/>
+      <g transform="translate(-544.0 -32.0) scale(1.0)"><g inkscape:label="state:b.logoKind"><g inkscape:label="when:msu"><path transform="translate(1564.15 488.20) scale(0.11117)" fill="#2a0510" fill-rule="evenodd" d="M-0.5,-0.5 L-0.5,408.5 L232,539 L464.5,408.5 L464.5,-0.5 L422,-0.5 L422,383.5 L232,490 L42,383.5 L42,-0.5 Z M68,-0.5 L68,206.5 L305.5,340.5 L232,381.5 L152,337 L152,288.5 L68,241.5 L68,373.5 L232,465 L396,374 L396,304.5 L152,168.5 L152,135 L232,179 L309,136.5 L309,222.5 L396,271 L396,-0.5 L232,90.5 Z"/></g><g inkscape:label="when:image" style="display:none"><image inkscape:label="img:b.logo" x="1560.0" y="488.2" width="60.0" height="60.0" preserveAspectRatio="xMidYMid meet"/></g><g inkscape:label="when:else" style="display:none"><polygon points="1590.0,490.0 1597.1,510.3 1618.5,510.7 1601.4,523.7 1607.6,544.3 1590.0,532.0 1572.4,544.3 1578.6,523.7 1561.5,510.7 1582.9,510.3" fill="#2a0510"/></g></g></g>
+      <text inkscape:label="{b.name | upper} fit:400" x="1092" y="498" style="font-family:Shader;font-size:34px;letter-spacing:1px;text-anchor:start;fill:#2a0510;stroke:#2a0510;stroke-width:1.22;stroke-linejoin:miter;paint-order:stroke"><tspan>TEAM</tspan></text>
+      <g inkscape:label="hide:match.solo">
+      <text inkscape:label="{last.b.acc | acc}" x="1810" y="502" style="font-family:Shader;font-size:46px;letter-spacing:1px;text-anchor:end;fill:#2a0510;stroke:#2a0510;stroke-width:1.66;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'"><tspan>97.43%</tspan></text>
+    </g>
+      <rect x="1020" y="540" width="790" height="2" fill="#2a0510" opacity=".35"/>
+      <g inkscape:label="hide:match.solo">
+      <g inkscape:label="repeat:last.b.players">
+      <g inkscape:label="player">
+      <circle cx="1064" cy="640" r="42" fill="#1a0309"/><text inkscape:label="{item.name | first} hide:item.avatar" x="1064" y="655" style="font-family:Shader;font-size:41px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.48;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>A</tspan></text><g clip-path="url(#avb)"><image inkscape:label="img:item.avatar" x="1022" y="598" width="84" height="84"/></g><circle cx="1064" cy="640" r="43" fill="none" stroke="#2a0510" stroke-width="3"/>
+      <text inkscape:label="{item.name | upper} fit:330" x="1128" y="632" style="font-family:Shader;font-size:32px;letter-spacing:1px;text-anchor:start;fill:#2a0510;stroke:#2a0510;stroke-width:1.15;stroke-linejoin:miter;paint-order:stroke"><tspan>PLAYER</tspan></text>
+      <text x="1128" y="672" style="font-family:Geom Graphic;font-size:20px;letter-spacing:1px;text-anchor:start;fill:#2a0510;opacity:0.9"><tspan>{item.score | int}</tspan></text>
+      <g inkscape:label="show:item.misses>=0">
+      <text x="1260" y="672" style="font-family:Geom Graphic;font-size:20px;letter-spacing:1px;text-anchor:start;fill:#2a0510;opacity:0.9"><tspan>{item.misses} MISS</tspan></text>
+    </g>
+      <text inkscape:label="{item.acc | acc}" x="1810" y="654" style="font-family:Shader;font-size:48px;letter-spacing:1px;text-anchor:end;fill:#2a0510;stroke:#2a0510;stroke-width:1.73;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'"><tspan>97.43%</tspan></text>
+    </g>
+    </g>
+    </g>
+      <g inkscape:label="show:match.solo" style="display:none">
+      <circle cx="1110" cy="700" r="88" fill="#1a0309"/><text inkscape:label="{last.b.players.1.name | first} hide:last.b.players.1.avatar" x="1110" y="732" style="font-family:Shader;font-size:86px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:3.10;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>A</tspan></text><g clip-path="url(#bigb)"><image inkscape:label="img:last.b.players.1.avatar" x="1022" y="612" width="176" height="176"/></g><circle cx="1110" cy="700" r="89" fill="none" stroke="#2a0510" stroke-width="3"/>
+      <text inkscape:label="{last.b.players.1.name | upper} fit:540" x="1234" y="650" style="font-family:Shader;font-size:36px;letter-spacing:1px;text-anchor:start;fill:#2a0510;stroke:#2a0510;stroke-width:1.30;stroke-linejoin:miter;paint-order:stroke"><tspan>PLAYER</tspan></text>
+      <text inkscape:label="{last.b.acc | acc} fit:560" x="1232" y="762" style="font-family:Shader;font-size:92px;letter-spacing:1px;text-anchor:start;fill:#2a0510;stroke:#2a0510;stroke-width:3.31;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'"><tspan>97.43%</tspan></text>
+      <rect x="1020" y="836" width="790" height="2" fill="#2a0510" opacity=".35"/>
+      <text x="1020" y="880" style="font-family:Geom Graphic;font-size:18px;letter-spacing:4px;text-anchor:start;fill:#2a0510;opacity:0.8"><tspan>SCORE</tspan></text>
+      <text inkscape:label="{last.b.score | int} fit:400" x="1020" y="936" style="font-family:Shader;font-size:42px;letter-spacing:1px;text-anchor:start;fill:#2a0510;stroke:#2a0510;stroke-width:1.51;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'"><tspan>1,234,567</tspan></text>
+      <g inkscape:label="show:last.b.misses>=0">
+      <text x="1500" y="880" style="font-family:Geom Graphic;font-size:18px;letter-spacing:4px;text-anchor:start;fill:#2a0510;opacity:0.8"><tspan>MISSES</tspan></text>
+      <text inkscape:label="{last.b.misses}" x="1500" y="936" style="font-family:Shader;font-size:42px;letter-spacing:1px;text-anchor:start;fill:#2a0510;stroke:#2a0510;stroke-width:1.51;stroke-linejoin:miter;paint-order:stroke;font-feature-settings:'tnum'"><tspan>0</tspan></text>
+    </g>
+    </g>
+      <g inkscape:label="hide:match.solo">
+      <rect x="1020" y="918" width="790" height="2" fill="#2a0510" opacity=".35"/>
+      <text inkscape:label="fit:420" x="1020" y="970" style="font-family:Geom Graphic;font-size:24px;letter-spacing:1px;text-anchor:start;fill:#2a0510;opacity:0.95"><tspan>{last.b.score | int} TOTAL</tspan></text>
+      <text inkscape:label="show:last.b.misses>=0 fit:300" x="1810" y="970" style="font-family:Geom Graphic;font-size:24px;letter-spacing:1px;text-anchor:end;fill:#2a0510;opacity:0.95"><tspan>{last.b.misses} MISSES</tspan></text>
+    </g>
+    </g>
+  </g>
+
+</svg>

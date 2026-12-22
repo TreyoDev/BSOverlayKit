@@ -24,10 +24,15 @@ scenes:
   - intermission: { svg: msu/intermission, label: "Intermission" }
   - brb: { svg: msu/brb, label: "Be Right Back" }
   - casters: { svg: msu/casters, label: "Casters" }
+  - schedule: { svg: msu/schedule, label: "Schedule" }
+  # for / then: a timed scene. Put up by a rule below it moves on by itself (the panel's "Timed scenes" card changes
+  # how long, 0 skips it); picked by hand it stays until you leave it.
+  - intro: { svg: msu/intro, label: "Match Intro", for: 20s, then: picks }
   - picks: { svg: msu/picks, label: "Picks & Bans" }
   # replays: players = its replay box shows someone who is about to play (the other scenes play the break mix)
   - ready: { svg: msu/ready, label: "Getting Ready", replays: players }
   - match: { svg: msu/match, label: "Match" }
+  - recap: { svg: msu/recap, label: "Song Summary", for: 10s, then: picks }
   - bracket: { svg: msu/bracket, label: "Bracket" }
   - final: { svg: msu/final, label: "Final" }
 
@@ -59,24 +64,28 @@ whiteboard: { x: 40, y: 420, width: 1140, height: 600 }
 # Automatic scene switching (the panel's Auto-switch box). when: = only from these scenes; after: = wait first;
 # fade: = this switch's own crossfade.
 automation:
-  - { on: matchStart, scene: picks, when: "starting, intermission, brb, casters, bracket, final" }
+  # a new match: the two teams first (Match Intro), then Picks & Bans, at once if somebody picks or bans already
+  - { on: matchStart, scene: intro, when: "starting, intermission, brb, casters, schedule, bracket, final" }
+  - { on: mapBan, scene: picks, when: "intro" }
+  - { on: mapPick, scene: picks, when: "intro" }
   # A map is up next (nothing left to pick or ban before it): on to Getting Ready, which shows the map and the two
   # lineups while the players load in.
   #   picked just now: 3 seconds after the pick, long enough to see what was picked.
   #   already chosen when the map before it ended: once that map's result has been on Picks & Bans for 6 seconds
   #   (stay: how long the scene being left must have been up).
-  - { on: mapNext, why: pick, scene: ready, after: 3s, when: "picks" }
+  - { on: mapNext, why: pick, scene: ready, after: 3s, when: "picks, intro" }
   - { on: mapNext, why: result, scene: ready, after: 3s, stay: 6s, when: "picks" }
   # players are actually playing (not the organiser's start request, not "loading")
   # atSongStart: with live TA replays in the boxes, wait until every player's replay is lined up on the same song time
   # and switch right as song time 0 comes on screen (the whole song is seen; 45 s at most, then switch anyway)
-  - { on: mapStart, scene: match, when: "starting, intermission, brb, casters, picks, bracket, final", atSongStart: true }
+  - { on: mapStart, scene: match, when: "starting, intermission, brb, casters, schedule, intro, picks, recap, bracket, final", atSongStart: true }
   - { on: mapStart, scene: match, when: "ready", fade: 200ms, atSongStart: true }   # Getting Ready: a quick cut
-  # The song is over (everyone finished, or the map closed): straight to Picks & Bans. "5.5s" is liveDelay (5 s: the
+  # The song is over (everyone finished, or the map closed): the Song Summary, then Picks & Bans.
+  # needs: result = it waits for that song's scores (giveUp: 4 s); if they are not in, straight to Picks & Bans. "5.5s" is liveDelay (5 s: the
   # replays on screen are that far behind the players, so the last notes are still being shown) plus half a second.
   # Change the two together. The video boxes keep their last frame until the scene has changed.
-  - { on: songEnd, scene: picks, after: 5500ms, when: "match" }
-  - { on: mapEnd, scene: picks, after: 5500ms, when: "match" }
+  - { on: songEnd, scene: recap, after: 5500ms, when: "match", needs: result, else: picks }
+  - { on: mapEnd, scene: recap, after: 5500ms, when: "match", needs: result, else: picks }
   # the match is decided (the site completed it, or one side has the maps it needs): Picks & Bans shows the winner
   # and the final score for a few seconds, then Final.
-  - { on: matchEnd, scene: final, after: 12s, when: "match, picks, ready" }
+  - { on: matchEnd, scene: final, after: 12s, stay: 5s, when: "match, picks, ready" }

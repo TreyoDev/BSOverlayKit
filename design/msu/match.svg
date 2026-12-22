@@ -23,14 +23,14 @@
     <linearGradient id="chipCream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f0df" stop-opacity=".95"/><stop offset="1" stop-color="#e2d3b0" stop-opacity=".95"/></linearGradient>
     <linearGradient id="frameA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b3233f"/><stop offset="1" stop-color="#5e0c23"/></linearGradient>
     <linearGradient id="frameB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f0df"/><stop offset="1" stop-color="#cdbd97"/></linearGradient>
-    <clipPath id="holeSolo"><path clip-rule="evenodd" d="M0,0 H1920 V1080 H0 Z M26,102 H942 A14,14 0 0 1 956,116 V565 A14,14 0 0 1 942,579 H26 A14,14 0 0 1 12,619 V116 A14,14 0 0 1 26,102 Z M978,102 H1894 A14,14 0 0 1 1908,116 V565 A14,14 0 0 1 1894,579 H978 A14,14 0 0 1 964,619 V116 A14,14 0 0 1 978,102 Z"/></clipPath>
+    <clipPath id="holeSolo"><path clip-rule="evenodd" d="M0,0 H1920 V1080 H0 Z M26,102 H942 A14,14 0 0 1 956,116 V565 A14,14 0 0 1 942,579 H26 A14,14 0 0 1 12,565 V116 A14,14 0 0 1 26,102 Z M978,102 H1894 A14,14 0 0 1 1908,116 V565 A14,14 0 0 1 1894,579 H978 A14,14 0 0 1 964,565 V116 A14,14 0 0 1 978,102 Z"/></clipPath>
     <clipPath id="holeTeam"><path clip-rule="evenodd" d="M0,0 H1920 V1080 H0 Z M30,102 H834 A14,14 0 0 1 848,116 V533 A14,14 0 0 1 834,547 H30 A14,14 0 0 1 16,533 V116 A14,14 0 0 1 30,102 Z M30,607 H834 A14,14 0 0 1 848,621 V1038 A14,14 0 0 1 834,1052 H30 A14,14 0 0 1 16,1038 V621 A14,14 0 0 1 30,607 Z M1086,102 H1890 A14,14 0 0 1 1904,116 V533 A14,14 0 0 1 1890,547 H1086 A14,14 0 0 1 1072,533 V116 A14,14 0 0 1 1086,102 Z M1086,607 H1890 A14,14 0 0 1 1904,621 V1038 A14,14 0 0 1 1890,1052 H1086 A14,14 0 0 1 1072,1038 V621 A14,14 0 0 1 1086,607 Z"/></clipPath>
     <clipPath id="winTrack"><path d="M256,559 H1676 L1664,595 H244 Z"/></clipPath>
     <clipPath id="avA"><circle cx="56" cy="534" r="25"/></clipPath>
     <clipPath id="avB"><circle cx="1864" cy="534" r="25"/></clipPath>
     <clipPath id="avSoloA"><circle cx="112" cy="748" r="68"/></clipPath>
     <clipPath id="avSoloB"><circle cx="1808" cy="748" r="68"/></clipPath>
-    <clipPath id="coverTeam"><rect x="872" y="176" width="176" height="176" rx="10"/></clipPath>
+    <clipPath id="coverTeam"><rect x="880" y="174" width="160" height="160" rx="10"/></clipPath>
     <clipPath id="coverSolo"><rect x="672" y="768" width="264" height="264" rx="12"/></clipPath>
   </defs>
   <g inkscape:groupmode="layer" inkscape:label="back show:match.solo #back-solo" clip-path="url(#holeSolo)">
@@ -86,8 +86,8 @@
   <g inkscape:groupmode="layer" inkscape:label="solo show:match.solo">
     <rect inkscape:label="feed:a" x="12" y="102" width="944" height="477" rx="14"/>
     <rect inkscape:label="feed:b" x="964" y="102" width="944" height="477" rx="14"/>
-    <path d="M26,99 H942 A17,17 0 0 1 959,116 V565 A17,17 0 0 1 942,582 H26 A17,17 0 0 1 9,619 V116 A17,17 0 0 1 26,99 Z" fill="none" stroke="url(#frameA)" stroke-width="6"/>
-    <path d="M978,99 H1894 A17,17 0 0 1 1911,116 V565 A17,17 0 0 1 1894,582 H978 A17,17 0 0 1 961,619 V116 A17,17 0 0 1 978,99 Z" fill="none" stroke="url(#frameB)" stroke-width="6"/>
+    <path d="M26,99 H942 A17,17 0 0 1 959,116 V565 A17,17 0 0 1 942,582 H26 A17,17 0 0 1 9,565 V116 A17,17 0 0 1 26,99 Z" fill="none" stroke="url(#frameA)" stroke-width="6"/>
+    <path d="M978,99 H1894 A17,17 0 0 1 1911,116 V565 A17,17 0 0 1 1894,582 H978 A17,17 0 0 1 961,565 V116 A17,17 0 0 1 978,99 Z" fill="none" stroke="url(#frameB)" stroke-width="6"/>
     <g inkscape:label="stats">
       <g inkscape:label="stats-a">
         <path inkscape:label="glass" d="M16,650 H632 L608,1068 H16 Z" fill="url(#glassMaroon)" stroke="url(#glassEdge)" stroke-width="1.5"/>
@@ -234,10 +234,10 @@
       <text x="960" y="138" style="font-family:Shader;font-size:22px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>MAP {match.mapNumber}</tspan></text>
       <text inkscape:label="show:map.pickedBy fit:180" x="960" y="161" style="font-family:Geom Graphic;font-size:12px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);opacity:0.85"><tspan>PICKED BY {map.pickedByName | upper}</tspan></text>
       <text inkscape:label="hide:map.pickedBy" x="960" y="161" style="font-family:Geom Graphic;font-size:12px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);opacity:0.85"><tspan>TIEBREAKER</tspan></text>
-      <rect x="872" y="176" width="176" height="176" rx="10" fill="#12020a"/>
-      <g clip-path="url(#coverTeam)"><image inkscape:label="img:map.cover" x="872" y="176" width="176" height="176"/></g>
-      <rect x="872" y="176" width="176" height="176" rx="10" fill="none" stroke="url(#cream)" stroke-width="2"/>
-      <text inkscape:label="{map.name | upper} fit:180" x="960" y="380" style="font-family:Shader;font-size:18px;letter-spacing:0.5px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>SONG NAME</tspan></text>
+      <rect x="880" y="174" width="160" height="160" rx="10" fill="#12020a"/>
+      <g clip-path="url(#coverTeam)"><image inkscape:label="img:map.cover" x="880" y="174" width="160" height="160"/></g>
+      <rect x="880" y="174" width="160" height="160" rx="10" fill="none" stroke="url(#cream)" stroke-width="2"/>
+      <text inkscape:label="{map.name | upper} fit:180 lines:2" x="960" y="368" style="font-family:Shader;font-size:18px;letter-spacing:0.5px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>SONG NAME</tspan></text>
       <text inkscape:label="{map.artist} fit:180" x="960" y="402" style="font-family:Geom Graphic;font-size:15px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);opacity:0.9"><tspan>Artist</tspan></text>
       <text inkscape:label="show:map.mapper fit:180" x="960" y="424" style="font-family:Geom Graphic;font-size:13px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);opacity:0.8"><tspan>mapped by {map.mapper}</tspan></text>
       <text inkscape:label="fit:180" x="960" y="448" style="font-family:Geom Graphic;font-size:14px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);opacity:0.9"><tspan>{map.difficulty}</tspan></text>

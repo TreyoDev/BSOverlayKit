@@ -25,6 +25,10 @@ export interface SideData {
   name: string;           // the team (in a 1v1, the player)
   players: PlayerData[];  // who plays the current/next map for this side (1 in a 1v1, 2 in duos, …)
   roster: string[];       // everyone on the team
+  members?: { name: string; avatar: string }[];   // the same people with their pictures (Match Intro)
+  /** Matches won and lost so far in the bracket (null: no bracket, or none played yet), and each of them. */
+  record?: { won: number; lost: number } | null;
+  path?: { won: boolean; opponent: string; score: string }[];
   avatar: string;          // image URL ("" = none)
   /** The team's mark: "star" (the default), "msu" (the MSU Esports shield) or "image" (`logo` is its address). */
   logoKind: "star" | "msu" | "image";
@@ -91,8 +95,21 @@ export interface ResultItem {
   winner: Side | null;
   winnerName: string;
   pickedBy: Side | null;
-  a: { acc: number; score: number; misses: number };
-  b: { acc: number; score: number; misses: number };
+  a: ResultSide;
+  b: ResultSide;
+  diff: number;            // a.acc - b.acc
+}
+export interface ResultSide {
+  acc: number; score: number;
+  misses: number | null;   // null: nobody counted them (a score typed in without them)
+  matchPoints?: number | null;
+  players?: { name: string; avatar: string; acc: number | null; score: number; misses: number | null; matchPoints?: number | null; failed?: boolean }[];
+}
+/** One match of the day (the Schedule scene). `time`: epoch ms, 0 = no time set. */
+export interface ScheduleItem {
+  label: string; a: string; b: string; time: number;
+  state: "done" | "live" | "upcoming"; current: boolean;
+  aScore: number | null; bScore: number | null; winner: Side | null;
 }
 
 export interface OverlayData {
@@ -140,6 +157,7 @@ export interface OverlayData {
   results: ResultItem[];
   last: ResultItem | null;  // the most recent map result
   upNext: { label: string; a: string; b: string }[];
+  schedule?: ScheduleItem[];
   bracket: BracketData | null;
   /** Every team entered in the tournament, with its mark and its players' showcase replays. */
   teams?: TeamInfo[];
@@ -246,7 +264,12 @@ export interface ShowState {
     /** How many times the panel has said "undeafen everyone now": a change lets everyone in the song go. */
     release?: number;
   };
+  /** endsAt: when the countdown reaches 0:00 (epoch ms); 0 = no countdown shown */
   brb: { title: string; message: string; endsAt: number };
+  /** How long timed scenes stay up (`for:` in overlay.yaml), where the panel says otherwise: scene -> seconds, 0 = skipped. */
+  sceneSeconds?: Record<string, number>;
+  /** Starting Soon's optional countdown (epoch ms; 0 or missing = none shown) */
+  starting?: { endsAt: number };
   ticker: string[];
   feeds: Record<string, string>;          // feed:a / feed:main … -> a URL set in the panel (overrides the data's)
   playlist: Playlist;                     // Starting Soon / Intermission / BRB replays (server/playlist.ts)
@@ -297,8 +320,9 @@ export interface ShowState {
  */
 export interface StagedShow {
   scene: string; header: string; upNext: ShowState["upNext"]; brb: ShowState["brb"]; casters: Caster[];
-  castersFrom: ShowState["castersFrom"]; ticker: string[];
+  castersFrom: ShowState["castersFrom"]; ticker: string[]; starting: NonNullable<ShowState["starting"]>;
   brbMinutes?: number;                    // "back in N min" was staged: the countdown starts when it goes live
+  startingMinutes?: number;               // the same for Starting Soon's countdown
   airScene: string;                       // the on-air scene when staging began (to tell that air has moved since)
 }
 

@@ -48,6 +48,10 @@ Deno.test({ name: "a scripted match runs from the first ban to the last result, 
     assertEquals(d.a.points + d.b.points, 1);
     assertEquals(d.pool.filter((x) => x.state === "current").map((x) => x.name), [nextUp(d)!.map.name]);
     assertEquals(d.match.maps[0].state, "played");
+    // the song summary: each player of the map, in lineup order, and the lead
+    assertEquals(d.last!.a.players!.map((p) => p.name), d.a.players.map((p) => p.name));
+    assertEquals(d.last!.b.players!.map((p) => p.acc), d.b.players.map((p) => p.acc));
+    assertEquals(d.last!.diff, d.last!.a.acc - d.last!.b.acc);
     const open = [d.a.points, d.b.points];
     d = await t.step();     // closes the map: its result is held on Match while Getting Ready has map 2
     assertEquals([d.match.phase, d.map?.name, d.match.mapNumber], ["finished", song1, 1]);

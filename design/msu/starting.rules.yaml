@@ -3,6 +3,7 @@ enter:
   - { target: frame, play: fadeIn, duration: 700 }
   - { target: logo, play: slideRight, delay: 150 }
   - { target: heading, play: slideRight, delay: 300 }
+  - { target: start-time, play: slideRight, delay: 380 }
   - { target: nowplaying, play: slideUp, delay: 450 }
 
 # The particles: rectangles named fx:dust and fx:glitter in the back layer. Tweak them here.

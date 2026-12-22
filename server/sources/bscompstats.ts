@@ -14,7 +14,7 @@
 // turns both into the overlay's live state (phase loading/playing, numbers per side and lineup slot), and names each
 // lineup player's TA live-replay stream for the video holes (`taLive`). Matches that are not in TA mode have no live
 // play: a map is "waiting" until its scores are in, then the scores show as the map's result.
-import { TUG_FULL, accuracyForRaw, blankSide, rawCurve, sidePoints, type BracketData, type DataSource, type EventMsg, fmtTime, type LiveState, type MapSlot, type OverlayData, type PlayerData, type PlayingNow, type PoolItem, type RosterPlayer, type ResultItem, type Side, type TeamInfo } from "../model.ts";
+import { TUG_FULL, accuracyForRaw, blankSide, rawCurve, sidePoints, type BracketData, type DataSource, type EventMsg, fmtTime, type LiveState, type MapSlot, type OverlayData, type PlayerData, type PlayingNow, type PoolItem, type RosterPlayer, type ResultItem, type Side, type TeamInfo, type ScheduleItem, type SideData } from "../model.ts";
 
 /**
  * Who is in a TA song in this match at `now`: null unless the next map's start says "playing" (so not while it
@@ -55,7 +55,7 @@ interface PoolMap {
   poolMapId: string; name: string; mapper: string | null; artist?: string | null; coverImage: string | null;
   difficultyLabel: string; isTiebreaker: boolean; duration: number; perfectAcc?: number | null; category?: string | null; bpm?: number; hash?: string;
 }
-interface Run { playerId: string; playerName: string; score: number; accuracy: number | null; failed: boolean; points?: number | null }
+interface Run { playerId: string; playerName: string; score: number; accuracy: number | null; failed: boolean; points?: number | null; misses?: number | null }
 interface Go { accEquivalent: number | null; points?: number | null; counted: boolean; complete: boolean; runs: Run[] }
 export interface PlannedMap {
   order: number; poolMapId: string; matchMapId: string; isTiebreaker: boolean; pickedByTeamId: string | null; map: PoolMap;
@@ -104,6 +104,57 @@ interface Slot {
   passThrough?: boolean;
 }
 
+/** A bracket slot's round in words: "Winners Final", "Losers Round 1", "Semifinal", "Grand Final". */
+function roundName(s: Slot, slots: Slot[], double: boolean): string {
+  if (s.section === "GF") return double ? "Grand Final" : "Final";
+  const rounds = [...new Set(slots.filter((x) => x.section === s.section).map((x) => x.round))].sort((x, y) => x - y);
+  const fromEnd = rounds.length - 1 - rounds.indexOf(s.round), n = rounds.indexOf(s.round) + 1;
+  const side = !double ? "" : s.section === "L" ? "Losers " : "Winners ";
+  if (fromEnd === 0) return `${side}Final`;
+  if (fromEnd === 1 && s.section !== "L") return `${side}Semifinal`;
+  if (fromEnd === 2 && !double) return "Quarterfinal";
+  return `${side}Round ${n}`;
+}
+const b0 = (brackets: any[] | undefined, id: string | undefined) => brackets?.find((b) => b.id === id)?.format as string | undefined;
+
+/**
+ * The day's matches, in order: those with a time today (or a few hours either side of it), and the bracket's. A match
+ * with neither is somebody's test or scrim, and is left out: the overlay's key also sees unlisted ones.
+ */
+export function scheduleOf(matches: any[], slots: Slot[], format: string | undefined, now: number): (ScheduleItem & { id: string })[] {
+  const double = /double/i.test(format ?? "") || slots.some((s) => s.section === "L");
+  const slotOf = new Map(slots.filter((s) => s.match).map((s) => [s.match!.id, s]));
+  const row = (id: string, s: Slot | undefined, m: any): ScheduleItem & { id: string } => {
+    const a = m?.teamA ?? s?.teamA, b = m?.teamB ?? s?.teamB, won = m?.winnerId ?? s?.winnerId;
+    // the site's slot can have its two teams the other way round from the match
+    const flip = !!m && !!s?.teamA && s.teamA.id !== m.teamA?.id;
+    const state = won || m?.state === "COMPLETE" ? "done" as const : m && (m.state === "PLAYING" || (s?.match && s.match.a + s.match.b > 0)) ? "live" as const : "upcoming" as const;
+    return {
+      id, label: s ? roundName(s, slots, double) : m?.name ?? "", a: a?.name ?? "TBD", b: b?.name ?? "TBD",
+      time: m?.scheduledAt ? new Date(m.scheduledAt).getTime() || 0 : 0, state, current: false,
+      aScore: state === "upcoming" || !s?.match ? null : flip ? s.match.b : s.match.a, bScore: state === "upcoming" || !s?.match ? null : flip ? s.match.a : s.match.b,
+      winner: !won ? null : won === a?.id ? "a" as const : won === b?.id ? "b" as const : null,
+    };
+  };
+  const today = (t: number) => t > now - 12 * 3600_000 && t < now + 18 * 3600_000;
+  const rows = matches.filter((m) => (m.scheduledAt ? today(new Date(m.scheduledAt).getTime()) : slotOf.has(m.id))).map((m) => row(m.id, slotOf.get(m.id), m));
+  // bracket matches the site has not made yet, once a team is known for them
+  rows.push(...slots.filter((s) => !s.match && !s.winnerId && (s.teamA || s.teamB)).map((s) => row(s.key, s, null)));
+  const rank = { done: 0, live: 1, upcoming: 2 };
+  rows.sort((x, y) => rank[x.state] - rank[y.state] || (x.time || Infinity) - (y.time || Infinity) || 0);
+  // seven fit on the scene: what is over makes room first
+  while (rows.length > 7 && rows[0].state === "done") rows.shift();
+  return rows.slice(0, 7);
+}
+/** A team's matches so far in the bracket. */
+export function soFar(teamId: string, slots: Slot[]): Pick<SideData, "record" | "path"> {
+  const path = slots.filter((s) => s.winnerId && s.teamA && s.teamB && (s.teamA.id === teamId || s.teamB.id === teamId)).map((s) => {
+    const isA = s.teamA!.id === teamId;
+    return { won: s.winnerId === teamId, opponent: (isA ? s.teamB! : s.teamA!).name, score: s.match ? (isA ? `${s.match.a}-${s.match.b}` : `${s.match.b}-${s.match.a}`) : "" };
+  });
+  return { path, record: path.length ? { won: path.filter((p) => p.won).length, lost: path.filter((p) => !p.won).length } : null };
+}
+
 const RESULT_HOLD_MS = 15_000;   // how long "finished" (the map result banner) stays up after scores close
 
 export class BscsSource implements DataSource {
@@ -119,6 +170,9 @@ export class BscsSource implements DataSource {
   #prev: Match | null = null;
   #bracket: BracketData | null = null;
   #matches: { id: string; label: string; state: string }[] = [];
+  #schedule: (ScheduleItem & { id: string })[] = [];
+  #seeds = new Map<string, number>();     // team id -> seed in the followed bracket
+  #slots: Slot[] = [];                    // that bracket's matches
   #status = "not connected";
   #abort: AbortController | null = null;
   #timer?: ReturnType<typeof setInterval>;
@@ -276,8 +330,11 @@ export class BscsSource implements DataSource {
       }
       const followed = (t.matches ?? []).find((m: any) => m.id === this.#matchId);
       const bracketId = followed?.bracketNode?.bracketId ?? t.brackets?.[0]?.id;
+      if (!bracketId) { this.#seeds.clear(); this.#slots = []; }
       if (bracketId) {
         const b = await this.#api(`/brackets/${bracketId}`);
+        this.#seeds = new Map((b.bracket?.teams ?? []).map((x: any) => [x.id, x.seed]));
+        this.#slots = ((b.bracket?.slots ?? []) as Slot[]).filter((s) => !s.passThrough);
         this.#bracket = this.#bracketData(b.bracket);
         // Who is out of it: a loss is one decided slot where the other side won; one loss ends a single-elimination
         // bracket for a team, two a double-elimination one. (Counted, not read off who has moved on: a winner
@@ -294,6 +351,7 @@ export class BscsSource implements DataSource {
         this.#out = out;
         if (changed) this.#teams = (t.teams ?? []).map((team: Team) => this.#teamInfo(team));
       }
+      this.#schedule = scheduleOf(t.matches ?? [], this.#slots, b0(t.brackets, bracketId), Date.now());
       // the tournament answered: say so even before there is a match to follow (the match stream sets its own)
       if (!this.#matchId || /^tournament:|not connected/.test(this.#status)) {
         this.#status = this.#matchId ? "connecting…" : `connected to "${t.tournament?.name ?? this.#tournament}", no unfinished match to follow yet`;
@@ -609,6 +667,7 @@ export class BscsSource implements DataSource {
         ...blankSide(), ...this.#teamInfo(team), initials: team.name.slice(0, 1), points: m.scoreboard[s] + (pendingMap && sideOf(pendingMap.result.winnerId) === s ? 1 : 0),
         avatar: perMap === 1 ? playersOf(s)[0]?.avatar ?? "" : "",
         players: playersOf(s), roster: team.players.map((p) => p.name),
+        members: team.players.map((p) => ({ name: p.name, avatar: this.#abs(p.avatar) })), seed: this.#seeds.get(team.id) ?? null, ...soFar(team.id, this.#slots),
         // the side's points as the site gives them: the mean of its players' own (worked out from the runs that count)
         acc: go?.accEquivalent ?? null, matchPoints: sidePoints((go?.runs ?? []).map((r) => r.points)), score: (go?.runs ?? []).reduce((t, r) => t + (r.score || 0), 0),
         finished: !!go?.complete, leading: (go?.accEquivalent ?? 0) > (other?.accEquivalent ?? 0), winner: winner === s,
@@ -629,10 +688,20 @@ export class BscsSource implements DataSource {
     const results: ResultItem[] = m.plannedMaps.filter(played).map((p, n) => {
       const res = (s: Side) => {
         const g = goOf(p, s);
-        return { acc: g?.accEquivalent ?? 0, score: (g?.runs ?? []).reduce((t, r) => t + (r.score || 0), 0), misses: 0 };
+        const team = teamOf(s), runs = g?.runs ?? [], ids = p.lineups?.[team.id] ?? [];
+        // in lineup order, as on Match
+        const players = [...runs].sort((x, y) => ids.indexOf(x.playerId) - ids.indexOf(y.playerId)).map((r) => ({
+          name: team.players.find((x) => x.id === r.playerId)?.name ?? r.playerName, avatar: this.#abs(team.players.find((x) => x.id === r.playerId)?.avatar),
+          acc: r.accuracy, score: r.score || 0, misses: r.misses ?? null, matchPoints: r.points ?? null, failed: r.failed,
+        }));
+        return {
+          acc: g?.accEquivalent ?? 0, score: players.reduce((t, r) => t + r.score, 0), matchPoints: sidePoints(runs.map((r) => r.points)), players,
+          misses: players.length && players.every((r) => r.misses !== null) ? players.reduce((t, r) => t + r.misses!, 0) : null,
+        };
       };
+      const ra = res("a"), rb = res("b");
       const w = sideOf(p.result.winnerId);
-      return { index: n + 1, map: mapData(p.map), winner: w, winnerName: nameOf(w), pickedBy: sideOf(p.pickedByTeamId), a: res("a"), b: res("b") };
+      return { index: n + 1, map: mapData(p.map), winner: w, winnerName: nameOf(w), pickedBy: sideOf(p.pickedByTeamId), a: ra, b: rb, diff: ra.acc - rb.acc };
     });
 
     const coin = m.coinFlipWinnerId;
@@ -695,7 +764,8 @@ export class BscsSource implements DataSource {
       },
       results,
       last: results.at(-1) ?? null,
-      upNext: this.#matches.filter((x) => x.state === "PICKBAN" && x.id !== m.id).slice(0, 3).map((x) => ({ label: x.label, a: "", b: "" })),
+      upNext: this.#schedule.filter((x) => x.state === "upcoming" && x.id !== m.id).slice(0, 3).map(({ label, a, b }) => ({ label, a, b })),
+      schedule: this.#schedule.map(({ id, ...x }) => ({ ...x, current: id === m.id })),
       bracket: this.#bracket,
       teams: this.#teams,
       taLive: m.taMode && m.ta && current ? { relay: `${m.ta.host}:${m.ta.port}`, players: this.#taPlayers(m, current, perMap) } : null,
@@ -720,7 +790,7 @@ export class BscsSource implements DataSource {
       tournament: { name: "", short: "", round: "" },
       match: { label: "", bestOf: 0, need: 0, phase: "idle", mapNumber: 1, load: "", winner: null, winnerName: "", maps: [], playersPerMap: 1, solo: true },
       a: blankSide(), b: blankSide(), diff: 0, tug: 0.5, map: null, pool: [],
-      picks: { next: null, done: false, steps: [] }, results: [], last: null, upNext: [], bracket: this.#bracket, teams: this.#teams,
+      picks: { next: null, done: false, steps: [] }, results: [], last: null, upNext: [], schedule: this.#schedule.map(({ id: _, ...x }) => x), bracket: this.#bracket, teams: this.#teams,
     };
   }
 

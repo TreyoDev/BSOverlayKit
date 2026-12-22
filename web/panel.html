@@ -73,7 +73,18 @@
       <div class="hint">The Casters scene's "up next" block. It stays hidden until you set it here: the overlay can't know whose match is next.</div></div>
     <div class="card staged-edit"><h2>Be right back</h2>
       <div class="row"><div><label>Title</label><input id="brbTitle"></div><div><label>Message</label><input id="brbMsg"></div></div>
-      <div class="btns" id="brbBtns"></div></div>
+      <div class="btns" id="brbBtns"></div>
+      <div class="row timer-row" data-timer="brb"><div><label>Back in (minutes)</label><input type="number" min="0.5" max="600" step="0.5" data-t="min" placeholder="e.g. 7"></div>
+        <div><label>Or back at (clock time)</label><input type="time" data-t="at"></div></div>
+      <div class="btns" data-timer="brb"><button data-tset="brb">Set countdown</button><button data-toff="brb">No countdown</button></div>
+      <div class="hint timer-now" data-timer="brb"></div></div>
+    <div class="card staged-edit"><h2>Starting soon</h2>
+      <div class="row timer-row" data-timer="starting"><div><label>Starts in (minutes)</label><input type="number" min="0.5" max="600" step="0.5" data-t="min" placeholder="e.g. 15"></div>
+        <div><label>Or starts at (clock time)</label><input type="time" data-t="at"></div></div>
+      <div class="btns" data-timer="starting"><button data-tset="starting">Set countdown</button><button data-toff="starting">No countdown</button></div>
+      <div class="hint timer-now" data-timer="starting"></div></div>
+    <div class="card" id="timedCard"><h2>Timed scenes</h2><div class="row" id="timedRows"></div>
+      <div class="hint">How many seconds each stays up when Auto-switch shows it; then the next scene follows. 0 = skip it. A scene you pick yourself stays until you leave it.</div></div>
     <div class="card staged-edit"><h2>Ticker</h2><textarea id="ticker"></textarea><div class="hint">One line per item.</div></div>
     <div class="card" id="boardCard"><h2>Whiteboard <span class="spacer"></span><label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:400;text-transform:none;letter-spacing:0;color:#eee" title="Show the whiteboard on stream, over whatever scene is on. Off: it is hidden, and what is drawn is kept"><input type="checkbox" id="boardOpen"> Show on stream</label></h2>
       <div class="board-tools">

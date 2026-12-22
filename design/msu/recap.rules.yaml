@@ -1,0 +1,13 @@
+# Rules for recap.svg (MSU): the song just played, player by player. How long it stays: overlay.yaml (for:) or the panel
+enter:
+  - { target: song, play: slideDown }
+  - { target: verdict, play: popIn, delay: 250 }
+  - { target: side-a, play: slideRight, delay: 400 }
+  - { target: side-b, play: slideLeft, delay: 400 }
+
+repeat:
+  last.a.players: { dy: 142, over: { 2: { dy: 114, scale: 0.8 } } }   # three players: closer together
+  last.b.players: { dy: 142, over: { 2: { dy: 114, scale: 0.8 } } }
+
+fx:
+  dust: { amount: 0.6 }

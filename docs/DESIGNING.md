@@ -56,6 +56,7 @@ and call it `player-name` for animations.
 | `{path}` | a text | replaces the text with live data, e.g. `{a.name}` |
 | `{path \| filter}` | a text | formats it, e.g. `{a.acc \| acc}` → `97.43%` (see §4) |
 | `fit:300` | a text | shrinks to fit 300 px wide (down to 70 %), then cuts off with "…" |
+| `lines:2` | a text with `fit:` | a text too long for one line goes onto two (broken between words, centred on where you drew it) before anything is cut off, e.g. `{map.name} fit:180 lines:2` |
 | `img:path` | an image | swaps the picture, e.g. `img:map.cover` (clip it in Inkscape for rounded corners) |
 | `bar:path` | a rectangle | stretches its width with a 0–1 value, e.g. `bar:a.health`, `bar:tug`, `bar:map.progress` |
 | `vbar:path` | a rectangle | same, but height, growing upward |
@@ -105,6 +106,7 @@ No spaces inside a condition.
 | `num:1` | `{map.nps \| num:1}` | `6.7` |
 | `time` | `{map.duration \| time}` | `3:35` |
 | `countdown` | `{brb.endsAt \| countdown}` | `4:59`, ticking |
+| `clock` | `{item.time \| clock}` | `7:30 PM` (a moment as a clock time), empty when there is none |
 | `upper` / `lower` | `{a.name \| upper}` | `NOVA` |
 | `flag` | `{a.country \| flag}` | 🇺🇸 (needs an emoji font in OBS) |
 | `or:"TBD"` | `{a.name \| or:"TBD"}` | fallback when empty |
@@ -147,7 +149,10 @@ Numbers in paths count from **1**: `pool.1` is the first map, `upNext.2` the sec
 | `picks.done` | true when picks and bans are finished |
 | `picks.steps` (list) | every step: `type`, `by`, `byName`, `done`, `current` |
 | `results` (list) | maps played: `index`, `map.…`, `winner`, `winnerName`, `pickedBy`, `a.acc` `a.score` `a.misses`, `b.…` |
-| `last` | the latest map result, same shape as a `results` item |
+| `results.N.a.players` (list) | who played that map: `name`, `avatar`, `acc`, `score`, `misses` (empty when nobody counted them), `matchPoints`, `failed`. Also `results.N.a.matchPoints` and `results.N.diff` (a − b in accuracy) |
+| `last` | the latest map result, same shape as a `results` item. The Song Summary scene is built on it: `last.a.players`, `last.diff` |
+| `a.members` (list), `a.record`, `a.path` (list) | everyone on the team with `name` and `avatar`; matches `won` / `lost` so far in the bracket (empty before the first); each of those matches: `won`, `opponent`, `score`. With `a.seed`, what Match Intro shows |
+| `schedule` (list) | the day's matches, at most 7: `label` ("Winners Final"), `a`, `b`, `time` (use `clock`; empty without one), `state` (`done` `live` `upcoming`), `aScore`, `bScore`, `winner`, `current` (the match being followed). Matches with a time today and the bracket's; one with neither (a test) is left out |
 | `upNext` (list) | upcoming matches: `label`, `a`, `b` |
 | `caster` (list) | `caster.1.name`, `caster.1.handle`, `caster.1.avatar` (Discord picture URL), set in the panel |
 | `header` | the top bar's event text from the panel (falls back to the round name) |
@@ -156,7 +161,8 @@ Numbers in paths count from **1**: `pool.1` is the first map, `upNext.2` the sec
 | `bracket.double` | true for double elimination. Then `bracket.winners` and `bracket.losers` are the two brackets' rounds (same shape as `rounds`: `bracket.winners.1.matches`, `bracket.losers.2.name` …) and `bracket.final` the grand final's matches. The MSU bracket scene has a layout for each kind (`show:bracket.double` / `hide:bracket.double`) |
 | `replay.…` | the replay playlist's song in the `feed:main` box (Starting Soon, Intermission, Be Right Back): `song`, `artist`, `mapper`, `cover`, `difficulty`, `stars`, `player`, `playerAvatar`, `acc`, `fc`, `misses`, ready-made lines `byline` ("Artist · mapped by Mapper") and `diffline` ("Expert+ · ★ 7.69"), the clock `time`, `length`, `progress` (0–1, for `bar:replay.progress`), `index`/`count` in the list, and `replay.next.song` / `replay.next.player` (what plays after it, empty in shuffle) |
 | `replay.switching` | true while the "up next" card should cover the video: from a song's end until the next one starts (it loads underneath). `replay.revealing` is true for the card's last 0.7 s, for its exit animation. See `becomes:replay.switching` in `msu/intermission.rules.yaml` |
-| `brb.title`, `brb.message`, `brb.endsAt` | BRB info (use `{brb.endsAt \| countdown}`) |
+| `brb.title`, `brb.message`, `brb.endsAt` | BRB info (use `{brb.endsAt \| countdown}`; `show:brb.endsAt` hides it when no countdown is set) |
+| `starting.endsAt` | Starting Soon's optional countdown, the same way |
 | `whiteboard.open` | true while the whiteboard (drawn in the panel) is shown. A scene can rearrange itself for it with `show:whiteboard.open` / `hide:whiteboard.open` (Casters does). A shape named `#whiteboard` in the scene is where the board goes on that scene; without one it sits where `whiteboard:` in overlay.yaml puts it |
 | `ticker` | the ticker lines joined into one string |
 
@@ -319,15 +325,19 @@ automation:
 | `stay:` | the scene being left must have been up at least this long (so what it shows is not cut off) |
 | `fade:` | this switch's own crossfade instead of the `crossfade:` setting |
 | `why:` | for `mapNext` only: `pick` (the map was picked just now) or `result` (it was already chosen when the map before it ended) |
+| `needs: result` | wait until the scores of the song just over are in the data, at most `giveUp:` (4 s), then go to `else:` instead |
+
+**Timed scenes.** A scene listed with `for: 10s, then: picks` moves on by itself when a rule put it up. The panel's
+*Timed scenes* card changes the seconds (0 = the scene is skipped); one the operator picks stays until they leave it.
 
 The panel's **Auto-switch** box turns all of them on or off. Rules always act on what is on air, never on what is
 staged in the panel's Staging mode (README, *Staging*); to look at a design with staged values, add `&staged=1` to
 the overlay link while signed in to the panel.
 
-How the MSU show runs with these: a match starting brings up **Picks & Bans**; once a map is up next, **Getting
+How the MSU show runs with these: a match starting brings up **Match Intro** for 20 s, then **Picks & Bans** (at once if somebody picks or bans); once a map is up next, **Getting
 Ready** follows (the lineups, the map, a replay of someone about to play); the overlay cuts to **Match** only when
-the players are really playing, never because a map was asked for or is loading; when the song ends it goes back to
-**Picks & Bans**, which shows the result; once the match is decided, **Final**.
+the players are really playing, never because a map was asked for or is loading; when the song ends **Song Summary**
+shows how each player did for 10 s, then it goes back to **Picks & Bans**; once the match is decided, **Final**.
 
 A scene in the `scenes:` list can also carry `replays: players` (Getting Ready does): its replay box then shows
 someone about to play instead of the break mix.

@@ -1,7 +1,7 @@
 // Simulated match source: plays a Bo5 the way a BeatKhana match runs (picks & bans, then per map:
 // players chosen -> map loads -> live scores -> results), so scenes can be designed without a tournament.
 // Controls (panel "Simulator" box): reset, next (one step), auto (run it all), speed.
-import { TUG_FULL, blankSide, sideFigures, type BracketData, type DataSource, type EventMsg, fmtTime, type MapData, type MapSlot, type OverlayData, type PlayerData, type PoolItem, type ResultItem, type Side } from "../model.ts";
+import { TUG_FULL, blankSide, sideFigures, type BracketData, type DataSource, type EventMsg, fmtTime, type MapData, type MapSlot, type OverlayData, type PlayerData, type PoolItem, type ResultItem, type ResultSide, type ScheduleItem, type Side } from "../model.ts";
 
 /** `sim:` in overlay.yaml renames the simulated match, so previews look like your event. */
 export interface SimOptions {
@@ -53,7 +53,7 @@ export class SimSource implements DataSource {
   #lineup: Record<Side, string[]> = { a: ["Nova"], b: ["Kestrel"] };
   #phase: OverlayData["match"]["phase"] = "idle";
   #picks: { type: "pick" | "ban"; by: Side; index: number }[] = [];
-  #played: { index: number; winner: Side | null; a: Live; b: Live }[] = [];
+  #played: { index: number; winner: Side | null; a: Live; b: Live; players: Record<Side, NonNullable<ResultSide["players"]>> }[] = [];
   #current: number | null = null;
   #live: Record<Side, Live[]> = { a: [this.#fresh("a")], b: [this.#fresh("b")] };
   #timer?: ReturnType<typeof setInterval>;
@@ -118,6 +118,12 @@ export class SimSource implements DataSource {
       maxCombo: Math.max(...ls.map((l) => l.maxCombo)), misses: sum((l) => l.misses), health: sum((l) => l.health) / ls.length,
       pos: ls[0].pos, skill: 0, finished: ls.every((l) => l.finished),
     };
+  }
+  /** A played map's players, with their match points when the match is scored on them. */
+  #pointed(players: NonNullable<ResultSide["players"]>): Pick<ResultSide, "players" | "matchPoints"> {
+    if (this.#scoring.scoring !== "points") return { players };
+    const fig = sideFigures(players.map((p) => p.acc), this.#scoring);
+    return { players: players.map((p, i) => ({ ...p, matchPoints: fig.each[i] })), matchPoints: fig.matchPoints };
   }
   #playOrder() {
     return [...this.#picks.filter((p) => p.type === "pick").map((p) => p.index), this.#pool.findIndex((m) => m.tiebreaker)];
@@ -247,7 +253,8 @@ export class SimSource implements DataSource {
     for (const l of [...this.#live.a, ...this.#live.b]) l.finished = true;
     const a = this.#agg("a"), b = this.#agg("b");
     const winner: Side | null = a.score === b.score ? null : a.score > b.score ? "a" : "b";
-    this.#played.push({ index: this.#current!, winner, a: { ...a }, b: { ...b } });
+    const each = (s: Side) => this.#lineup[s].map((name, i) => ({ name, avatar: avatar(name), acc: this.#live[s][i].acc, score: this.#live[s][i].score, misses: this.#live[s][i].misses }));
+    this.#played.push({ index: this.#current!, winner, a: { ...a }, b: { ...b }, players: { a: each("a"), b: each("b") } });
     const pts = this.#points();
     this.#phase = pts.a >= this.#need || pts.b >= this.#need ? "done" : "finished";
     this.#event({ name: "mapEnd", side: winner ?? undefined });
@@ -271,7 +278,8 @@ export class SimSource implements DataSource {
         return { name, avatar: avatar(name), score: playing ? p.score : 0, acc: playing ? p.acc : null, combo: playing ? p.combo : 0, misses: playing ? p.misses : 0, finished: playing && p.finished };
       });
       return {
-        ...blankSide(), logoKind: s === "a" ? "msu" as const : "star" as const, avatar: this.#perMap === 1 ? avatar(P[s].name) : "", name: P[s].name, players, roster: this.#roster[s], initials: P[s].name.slice(0, 1), country: P[s].country, seed: P[s].seed, points: pts[s],
+        ...blankSide(), logoKind: s === "a" ? "msu" as const : "star" as const, avatar: this.#perMap === 1 ? avatar(P[s].name) : "", name: P[s].name, players, roster: this.#roster[s], members: this.#roster[s].map((name) => ({ name, avatar: avatar(name) })),
+        ...(s === "a" ? { record: { won: 1, lost: 0 }, path: [{ won: true, opponent: "Cowbell", score: "3-1" }] } : { record: { won: 1, lost: 1 }, path: [{ won: false, opponent: "Bulldogs", score: "2-3" }, { won: true, opponent: "Ragtime", score: "3-0" }] }), initials: P[s].name.slice(0, 1), country: P[s].country, seed: P[s].seed, points: pts[s],
         ...(playing ? { score: l.score, acc: l.acc, combo: l.combo, maxCombo: l.maxCombo, misses: l.misses, health: l.health } : {}),
         // on match points: each player's own points, the side's added together (the score bar)
         ...(playing && this.#scoring.scoring === "points" ? (() => {
@@ -298,7 +306,8 @@ export class SimSource implements DataSource {
     const results: ResultItem[] = this.#played.map((p, n) => ({
       index: n + 1, map: this.#pool[p.index], winner: p.winner, winnerName: name(p.winner),
       pickedBy: this.#picks.find((x) => x.index === p.index)?.by ?? null,
-      a: { acc: p.a.acc, score: p.a.score, misses: p.a.misses }, b: { acc: p.b.acc, score: p.b.score, misses: p.b.misses },
+      a: { acc: p.a.acc, score: p.a.score, misses: p.a.misses, ...this.#pointed(p.players.a) }, b: { acc: p.b.acc, score: p.b.score, misses: p.b.misses, ...this.#pointed(p.players.b) },
+      diff: p.a.acc - p.b.acc,
     }));
     const nextIdx = this.#current ?? order.find((i) => !this.#played.some((p) => p.index === i));
     const curMap = nextIdx !== undefined && nextIdx >= 0 && (this.#phase !== "picks" && this.#phase !== "idle") ? this.#pool[nextIdx] : null;
@@ -341,9 +350,22 @@ export class SimSource implements DataSource {
       },
       results,
       last: results.at(-1) ?? null,
+      schedule: this.#schedule(pts, matchWinner),
       upNext: [{ label: "Quarterfinal 2", a: "Aster", b: "Lumen" }, { label: "Quarterfinal 3", a: "Orbit", b: "Vesper" }],
       bracket: this.#bracket(pts, matchWinner),
     });
+  }
+
+  /** A made-up day: one match over, this one, three to come. */
+  #schedule(pts: { a: number; b: number }, winner: Side | null): ScheduleItem[] {
+    const at = (h: number) => new Date(new Date().setHours(h, 30, 0, 0)).getTime();
+    const row = (label: string, a: string, b: string, h: number, x: Partial<ScheduleItem> = {}): ScheduleItem => ({ label, a, b, time: h ? at(h) : 0, state: "upcoming", current: false, aScore: null, bScore: null, winner: null, ...x });
+    const live = this.#phase !== "idle";
+    return [
+      row("Winners Semifinal", "Cowbell", "Bulldogs", 17, { state: "done", aScore: 3, bScore: 1, winner: "a" }),
+      row("Winners Semifinal", this.#players.a.name, this.#players.b.name, 18, { current: true, state: winner ? "done" : live ? "live" : "upcoming", aScore: live ? pts.a : null, bScore: live ? pts.b : null, winner }),
+      row("Losers Round 1", "Bulldogs", "TBD", 19), row("Winners Final", "Cowbell", "TBD", 20), row("Grand Final", "TBD", "TBD", 0),
+    ];
   }
 
   /** A made-up 4-team double-elimination bracket (MSU's format) with this match as winners semifinal 1. */

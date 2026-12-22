@@ -67,6 +67,9 @@ In the panel:
 | `intermission.svg` | Intermission | the same, between matches |
 | `brb.svg` | Be Right Back | message, countdown, replay box |
 | `casters.svg` | Casters | caster names and pictures, "up next" |
+| `schedule.svg` | Schedule | the day's matches: time, round, teams, scores, which one is live |
+| `intro.svg` | Match Intro | the two teams before Picks & Bans: seed, record, roster, their matches so far |
+| `recap.svg` | Song Summary | the song just played: who took it and each player's accuracy, score and misses |
 | `picks.svg` | Picks & Bans | the map pool: banned, picked, played, who won each; 5 to 11 maps |
 | `ready.svg` | Getting Ready | the two lineups, the next map, a replay box |
 | `match.svg` | Match | the gameplay videos, scores, the "who is winning" bar. It holds **two layouts**: `solo` (a 1v1: two videos) and `team` (duos: four videos). Only one shows at a time |
@@ -172,10 +175,12 @@ set on air in one step with the normal crossfade, **Discard** throws it away.
 |---|---|
 | `{"action":"scene","scene":"match"}` | switch scene |
 | `{"action":"auto","on":true}` | automation on/off |
-| `{"action":"scene","scene":"brb","staged":true}` | stage it instead of putting it on air. `"staged": true` works on `scene`, `header`, `upNext`, `brb`, `casters`, `castersFrom`, `ticker` (and turns staging on) |
+| `{"action":"scene","scene":"brb","staged":true}` | stage it instead of putting it on air. `"staged": true` works on `scene`, `header`, `upNext`, `brb`, `starting`, `casters`, `castersFrom`, `ticker` (and turns staging on) |
 | `{"action":"take"}` / `{"action":"discardStaged"}` | put everything staged on air in one step / throw it away |
 | `{"action":"staging","on":false}` | staging mode on/off (off also throws away what was staged) |
-| `{"action":"brb","minutes":5}` | BRB countdown |
+| `{"action":"brb","minutes":5}` | BRB countdown. Instead of `minutes`: `"at":<epoch ms>` (reaches 0:00 then) or `"off":true` (none shown) |
+| `{"action":"starting","minutes":15}` | Starting Soon's countdown, the same three ways |
+| `{"action":"sceneSeconds","scene":"recap","seconds":10}` | how long a timed scene (`intro`, `recap`) stays; 0 skips it |
 | `{"action":"upNext","a":"Team 1","b":"Team 2","text":"Winners Final"}` | the Casters scene's "up next" block (`{"action":"upNext"}` hides it) |
 | `{"action":"playlist","op":"add","refs":["<replay link>"]}` | add replays to the playlist (`next`, `prev`, `random`, `clear`, `resetPlayed` …) |
 | `{"action":"source","control":"next"}` | simulator step (`reset`, `auto`, `speed`, `hold`) |

@@ -31,7 +31,7 @@ export function parseTokens(label) {
   }
   return out;
 }
-const KNOWN = new Set(["img", "bar", "vbar", "show", "hide", "color", "stroke", "feed", "repeat", "state", "when", "fit", "pulse", "enter", "widget", "fx", "glass", "slide", "tugbar"]);
+const KNOWN = new Set(["img", "bar", "vbar", "show", "hide", "color", "stroke", "feed", "repeat", "state", "when", "fit", "lines", "pulse", "enter", "widget", "fx", "glass", "slide", "tugbar"]);
 
 // ---------------------------------------------------------------- expressions
 /** Resolve "a.name", "pool.3.cover" (1-based), "item.name", with scene vars ("big" -> "a"). */
@@ -58,6 +58,8 @@ export const FILTERS = {
   upper: (v) => String(v ?? "").toUpperCase(),
   lower: (v) => String(v ?? "").toLowerCase(),
   time: (v) => (typeof v === "number" ? `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, "0")}` : v ?? ""),
+  // a moment (epoch ms) as a clock time where the overlay runs: "7:30 PM"; nothing when there is none
+  clock: (v) => (Number(v) ? new Date(Number(v)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ""),
   countdown: (v) => {
     const left = Math.max(0, ((Number(v) || 0) - Date.now()) / 1000);
     return left > 0 ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}` : "0:00";
@@ -130,8 +132,8 @@ export function collect(root, env) {
     }
     if (t.enter !== undefined) (result.enter ??= []).push({ el, order: Number(t.enter) || 0 });
     if (t.pulse) result.bindings.push(pulseBinding(el, t.pulse, env));
-    if (t.text !== undefined) result.bindings.push(textBinding(el, t.text, t.fit, env));
-    else if (el.tagName === "text" && /\{[^}]+\}/.test(el.textContent)) result.bindings.push(templateBinding(el, t.fit));
+    if (t.text !== undefined) result.bindings.push(textBinding(el, t.text, t.fit, env, t.lines));
+    else if (el.tagName === "text" && /\{[^}]+\}/.test(el.textContent)) result.bindings.push(templateBinding(el, t.fit, t.lines));
     if (t.img) result.bindings.push(imgBinding(el, t.img));
     if (t.bar !== undefined) result.bindings.push(barBinding(el, t.bar, false));
     if (t.vbar !== undefined) result.bindings.push(barBinding(el, t.vbar, true));
@@ -247,7 +249,7 @@ function textEl(el) {
   return el.querySelector("text");
 }
 
-function textBinding(el, expr, fit, env) {
+function textBinding(el, expr, fit, env, lines) {
   const text = textEl(el);
   if (!text) return { update() {} };
   // keep the first line's formatting, drop the other lines
@@ -260,7 +262,7 @@ function textBinding(el, expr, fit, env) {
     if (last === s) return;
     last = s;
     target.textContent = s;
-    if (fit) fitText(text, Number(fit), baseSize);
+    if (fit) (Number(lines) === 2 ? fitTwoLines : fitText)(text, Number(fit), baseSize);
   };
   return {
     update(ctx) {
@@ -294,7 +296,7 @@ function textBinding(el, expr, fit, env) {
 }
 
 /** Text typed with placeholders right in Inkscape: "MAP {match.mapNumber}", "BAN {item.byName | upper}". */
-function templateBinding(text, fit) {
+function templateBinding(text, fit, lines) {
   const spans = [...text.querySelectorAll("tspan")];
   const target = spans[0] ?? text;
   const template = text.textContent.replace(/\s+/g, " ").trim();
@@ -307,7 +309,7 @@ function templateBinding(text, fit) {
       if (last === s) return;
       last = s;
       target.textContent = s;
-      if (fit) fitText(text, Number(fit), baseSize);
+      if (fit) (Number(lines) === 2 ? fitTwoLines : fitText)(text, Number(fit), baseSize);
     },
   };
 }
@@ -328,6 +330,42 @@ function fitText(text, maxWidth, baseSize) {
   while (s.length > 1 && text.getComputedTextLength() > maxWidth) {
     s = s.slice(0, -1);
     span.textContent = s.trimEnd() + "…";
+  }
+}
+
+/**
+ * `lines:2` beside a `fit:`: a text too long for one line at (nearly) full size is broken between two words onto two,
+ * centred on where the one line was drawn. Each line then fits like any other text.
+ */
+function fitTwoLines(text, maxWidth, baseSize) {
+  text.querySelector("tspan.line2")?.remove();
+  const one = text.querySelector("tspan");
+  if (!one || !baseSize) return fitText(text, maxWidth, baseSize);
+  one.removeAttribute("dy");
+  text.style.fontSize = `${baseSize}px`;
+  const full = one.textContent, words = full.split(/\s+/).filter(Boolean);
+  if (words.length < 2 || text.getComputedTextLength() * 0.9 <= maxWidth) return fitText(text, maxWidth, baseSize);
+  const width = (s) => { one.textContent = s; return one.getComputedTextLength(); };
+  // the break that leaves the longer line shortest
+  let best = null;
+  for (let i = 1; i < words.length; i++) {
+    const pair = [words.slice(0, i).join(" "), words.slice(i).join(" ")], w = Math.max(...pair.map(width));
+    if (!best || w < best.w) best = { pair, w };
+  }
+  const size = baseSize * Math.max(0.7, Math.min(1, maxWidth / best.w)), gap = size * 1.15;
+  text.style.fontSize = `${size}px`;
+  const two = one.cloneNode(false);
+  two.classList.add("line2");
+  two.setAttribute("x", one.getAttribute("x") ?? text.getAttribute("x") ?? "0");
+  two.removeAttribute("y");
+  one.setAttribute("dy", -gap / 2);
+  two.setAttribute("dy", gap);
+  one.textContent = best.pair[0];
+  two.textContent = best.pair[1];
+  one.after(two);
+  for (const line of [one, two]) {
+    let s = line.textContent;
+    while (s.length > 1 && line.getComputedTextLength() > maxWidth) { s = s.slice(0, -1); line.textContent = s.trimEnd() + "…"; }
   }
 }
 

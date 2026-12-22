@@ -33,12 +33,14 @@ const dataAt = (p: string) => new URL(p, new URL(`${DATA}/`, ROOT));
 type Config = {
   title: string; colors: Record<string, string>; crossfade: number; source: string;
   /** `replays: players` (Getting Ready): the scene's replay box shows someone about to play, not the break mix. */
-  scenes: Record<string, { svg: string; vars?: Record<string, string>; label?: string; replays?: string }>;
+  scenes: Record<string, { svg: string; vars?: Record<string, string>; label?: string; replays?: string;
+    /** A timed scene: put up by a rule it leaves for `then` after this many ms (the panel can change it; 0 = skipped). */ forMs?: number; then?: string }>;
   /** how far behind the players the live (TA) replays are shown, in ms: the buffer that rides out late data */
   liveDelay: number;
   /** Where the whiteboard sits on the 1920 × 1080 stream (overlay.yaml, whiteboard:). */
   whiteboard: { x: number; y: number; width: number; height: number };
-  automation: { on: string; scene: string; after?: number | string; when?: string; fade?: number | string; why?: string; stay?: number | string; atSongStart?: boolean }[];
+  automation: { on: string; scene: string; after?: number | string; when?: string; fade?: number | string; why?: string; stay?: number | string; atSongStart?: boolean;
+    /** `result`: wait until the song's result is in the data (at most giveUp, 4 s); without one go to `else` instead. */ needs?: string; else?: string; giveUp?: number | string }[];
   sim: SimOptions;
   bscompstats: BscsOptions;
   header: string;
@@ -53,7 +55,8 @@ async function loadConfig() {
     const scenes: Config["scenes"] = {};
     for (const s of raw.scenes ?? []) {
       if (typeof s === "string") scenes[s] = { svg: s };
-      else for (const [k, v] of Object.entries(s)) scenes[k] = { svg: (v as any).svg ?? k, vars: (v as any).vars, label: (v as any).label, replays: (v as any).replays };
+      else for (const [k, v] of Object.entries(s)) scenes[k] = { svg: (v as any).svg ?? k, vars: (v as any).vars, label: (v as any).label, replays: (v as any).replays,
+        forMs: (v as any).for === undefined ? undefined : parseDuration(typeof (v as any).for === "number" ? `${(v as any).for}ms` : String((v as any).for)), then: (v as any).then };
     }
     config = { title: raw.title ?? "Overlay", colors: raw.colors ?? {}, crossfade: raw.crossfade ?? 400, source: raw.source ?? "sim", scenes, automation: raw.automation ?? [], whiteboard: boardBox(raw.whiteboard), sim: raw.sim ?? {}, bscompstats: raw.bscompstats ?? {}, header: raw.header ?? "", hsv: String(raw.hsv ?? ""),
       liveDelay: Math.max(300, Math.min(15_000, raw.liveDelay === undefined ? 2500 : typeof raw.liveDelay === "number" ? raw.liveDelay : parseDuration(String(raw.liveDelay)))) };
@@ -101,6 +104,7 @@ const show: ShowState = await readJson("show.json", {
 const cleanCaster = (c: any) => ({ id: String(c?.id ?? ""), name: String(c?.name ?? ""), handle: String(c?.handle ?? ""), avatar: String(c?.avatar ?? ""), speaking: false });
 show.casters = (show.casters ?? []).map(cleanCaster);
 show.castersFrom ??= "panel";
+show.starting = { endsAt: Number(show.starting?.endsAt) || 0 };   // Starting Soon has no countdown unless one is set
 // the caster bot: which voice channel the panel picked for it, and who in that channel is not shown as a caster
 show.discord = {
   channelId: String(show.discord?.channelId ?? ""), hidden: Array.isArray(show.discord?.hidden) ? show.discord!.hidden.map(String) : [],
@@ -355,6 +359,7 @@ function onEvent(e: EventMsg) {
   // A song starting overtakes whatever was still waiting to happen: "back to Picks & Bans 10 s after the last map"
   // must not pull the stream off a map that began in the meantime.
   if (e.name === "mapStart") { if (pendingSwitches.length) say(`  mapStart: ${pendingSwitches.length} waiting scene switch(es) dropped`); for (const t of pendingSwitches) clearTimeout(t); pendingSwitches = []; }
+  if (e.name === "mapStart") songMap = mapKey(liveData?.map);
   if (!show.auto) return;
   for (const rule of config.automation) {
     if (rule.on !== e.name) continue;
@@ -362,6 +367,7 @@ function onEvent(e: EventMsg) {
     const dur = (v: number | string | undefined) => (typeof v === "number" ? v : parseDuration(v ?? "0"));
     const after = dur(rule.after), stay = dur(rule.stay), from = rule.when?.split(/\s*,\s*/) ?? null;
     const asked = Date.now();
+    let giveUp = asked + after + 8000;
     say(`  rule: ${e.name} -> ${rule.scene} after ${after} ms${from ? `, from ${from.join("/")}` : ""}${stay ? `, staying ${stay} ms` : ""}`);
     // after: how long after the event. when: only from these scenes. stay: the scene being left must have been up
     // this long (so what it shows, a map's result, is not cut off). An event can come a moment before the scene it
@@ -372,19 +378,51 @@ function onEvent(e: EventMsg) {
         pendingSwitches = pendingSwitches.filter((t) => t !== timer);
         if (!show.auto) return;
         if (from && !from.includes(show.scene)) {
-          if (stay > 0 && Date.now() - asked < after + 8000) wait(250);
+          // (a timed scene, the song summary, is on its way to the one this rule leaves: that wait does not count)
+          if (timed) giveUp = Math.max(giveUp, Date.now() + 8000);
+          if (stay > 0 && Date.now() < giveUp) wait(250);
           else say(`  rule ${e.name} -> ${rule.scene}: not done, the scene is ${show.scene}`);
           return;
         }
         const left = stay - sceneAge();
         if (left > 0) return wait(left);
-        setScene(rule.scene, rule.fade === undefined ? undefined : dur(rule.fade), `rule ${e.name}`);
+        let to = rule.scene;
+        if (rule.needs === "result" && !songResultIn()) {
+          if (Date.now() - asked < after + (rule.giveUp === undefined ? 4000 : dur(rule.giveUp))) return wait(200);
+          say(`  rule ${e.name}: no result for the song yet, ${rule.else ?? "nothing"} instead of ${rule.scene}`);
+          if (!rule.else) return;
+          to = rule.else;
+        }
+        putScene(to, rule.fade === undefined ? undefined : dur(rule.fade), `rule ${e.name}`);
       }, ms);
       pendingSwitches.push(timer);
     };
     if (rule.atSongStart && taLiveOn()) atSongStart(e.name, () => wait(after));
     else wait(after);
   }
+}
+
+// ------------------------------------------------------------------ timed scenes and the song summary
+let songMap = "";                       // the map of the song being played, or the one just over
+const mapKey = (m: { hash: string; name: string; difficulty: string } | null | undefined) => (m ? `${m.hash || m.name}|${m.difficulty}` : "");
+/** The result on hand (what scenes are shown, not what has only just arrived) is the one of the song just over. */
+function songResultIn(): boolean { return !!data?.last && !!songMap && mapKey(data.last.map) === songMap; }
+let timed: { scene: string; timer: ReturnType<typeof setTimeout> } | null = null;
+const secondsFor = (scene: string) => show.sceneSeconds?.[scene] ?? (config.scenes[scene]?.forMs ?? 0) / 1000;
+/** A rule's switch. A timed scene (`for:` / `then:` in overlay.yaml) goes on by itself; one the operator picks stays. */
+function putScene(scene: string, fadeMs: number | undefined, by: string) {
+  const c = config.scenes[scene];
+  if (!c?.then) return setScene(scene, fadeMs, by);
+  const sec = secondsFor(scene);
+  if (sec <= 0) return setScene(c.then, fadeMs, `${by}, ${scene} is off`);
+  setScene(scene, fadeMs, by);
+  if (timed) clearTimeout(timed.timer);
+  const timer = setTimeout(() => {
+    if (timed?.timer !== timer) return;
+    timed = null;
+    if (show.auto && show.scene === scene) setScene(c.then!, undefined, `${scene} had its ${sec} s`);
+  }, sec * 1000);
+  timed = { scene, timer };
 }
 
 // ------------------------------------------------------------------ live replays in step (TA)
@@ -520,6 +558,7 @@ function parseDuration(s: string) {
 let fade: { ms: number; until: number } | null = null;
 function setScene(scene: string, fadeMs?: number, by = "the panel") {
   if (!config.scenes[scene]) return;
+  if (timed) { clearTimeout(timed.timer); timed = null; }       // someone (or a rule) moved on, or chose to keep it up
   if (scene !== show.scene) say(`scene ${show.scene} -> ${scene} (${by})`);
   fade = fadeMs !== undefined && scene !== show.scene ? { ms: fadeMs, until: Date.now() + 1500 } : null;
   // The whiteboard belongs to the scene it was put up on: another scene coming on air takes it down (the drawing is
@@ -536,8 +575,8 @@ function setScene(scene: string, fadeMs?: number, by = "the panel") {
 // top bar text, BRB, casters, ticker). Actions sent with "staged": true edit that copy; "take" puts all of it on air
 // in one step (normal crossfade), "discardStaged" drops it. Automation and everything without the flag act on air
 // only: when a rule switches the on-air scene, the staged copy stays as it is (the panel says that air has moved).
-const STAGE_KEYS = ["scene", "header", "upNext", "brb", "casters", "castersFrom", "ticker"] as const;
-const STAGEABLE = new Set(["scene", "header", "upNext", "brb", "casters", "castersFrom", "ticker"]);
+const STAGE_KEYS = ["scene", "header", "upNext", "brb", "starting", "casters", "castersFrom", "ticker"] as const;
+const STAGEABLE = new Set(["scene", "header", "upNext", "brb", "starting", "casters", "castersFrom", "ticker"]);
 let target: ShowState | StagedShow = show;     // what the action being run edits: on air, or the staged copy
 function ensureStaged(): StagedShow {
   show.staging = true;
@@ -552,10 +591,10 @@ function ensureStaged(): StagedShow {
 function stagedDiffers(): boolean {
   const st = show.staged;
   if (!st) return false;
-  if (st.brbMinutes !== undefined) return true;
+  if (st.brbMinutes !== undefined || st.startingMinutes !== undefined) return true;
   const plain = (c: { id: string; name: string; handle: string; avatar: string }[]) => JSON.stringify(c.map((x) => [x.id, x.name, x.handle, x.avatar]));
   return st.scene !== show.scene || st.header !== show.header || JSON.stringify(st.upNext) !== JSON.stringify(show.upNext)
-    || JSON.stringify(st.brb) !== JSON.stringify(show.brb) || st.castersFrom !== show.castersFrom
+    || JSON.stringify(st.brb) !== JSON.stringify(show.brb) || (st.starting?.endsAt ?? 0) !== (show.starting?.endsAt ?? 0) || st.castersFrom !== show.castersFrom
     || (st.castersFrom === "panel" && plain(st.casters) !== plain(show.casters)) || JSON.stringify(st.ticker) !== JSON.stringify(show.ticker);
 }
 function take() {
@@ -563,6 +602,7 @@ function take() {
   if (!st) return;
   show.header = st.header; show.upNext = st.upNext; show.ticker = st.ticker;
   show.brb = { ...st.brb, endsAt: st.brbMinutes !== undefined ? Date.now() + st.brbMinutes * 60_000 : st.brb.endsAt };
+  show.starting = { endsAt: st.startingMinutes !== undefined ? Date.now() + st.startingMinutes * 60_000 : st.starting?.endsAt ?? 0 };
   // a list the Discord bot keeps is live already: don't put a stale copy of it back
   if (!(st.castersFrom === "discord" && show.castersFrom === "discord")) show.casters = st.casters;
   show.castersFrom = st.castersFrom;
@@ -801,7 +841,8 @@ const stateMsg = (staged = false) => ({
 const panelMsg = async () => ({
   ...stateMsg(), staging: !!show.staging, staged: show.staged ? { ...stagedView(), playlist: undefined, staged: undefined } : null,
   stagedDiffers: stagedDiffers(), airMoved: !!show.staged && show.staged.airScene !== show.scene,
-  playlist: { ...show.playlist, position: position(show.playlist), onAir: replayScenes.has(show.scene) }, live: liveData, scenes: Object.fromEntries(Object.entries(config.scenes).map(([k, v]) => [k, v.label ?? k])), soundScenes: [...soundScenes],
+  playlist: { ...show.playlist, position: position(show.playlist), onAir: replayScenes.has(show.scene) }, live: liveData, scenes: Object.fromEntries(Object.entries(config.scenes).map(([k, v]) => [k, v.label ?? k])),
+  timedScenes: Object.entries(config.scenes).filter(([, v]) => v.then).map(([k, v]) => ({ scene: k, label: v.label ?? k, then: config.scenes[v.then!]?.label ?? v.then, seconds: secondsFor(k) })), soundScenes: [...soundScenes],
   source: { name: source.name, status: source.status(), panel: source.panel?.() ?? null },
   test: { mode: testMode, since: testSince, sim: !(ownSource instanceof SimSource), from: testFrom, error: testError,
     brackets: site?.panel().brackets ?? [], pools: site?.panel().pools ?? [] }, overlayUrl: "/overlay", overlayKeyUrl: `/overlay?key=${secrets.overlayKey}`,
@@ -824,6 +865,25 @@ setInterval(async () => {
 }, 50);
 
 // ------------------------------------------------------------------ actions (panel + HTTP API)
+
+/**
+ * Set a countdown from an action: `minutes` (from now; staged, it starts counting at "Go live"), `at` (the moment it
+ * reaches 0:00, epoch ms: the panel turns a clock time into one) or `off: true` (no countdown shown).
+ */
+function countdown(a: Record<string, unknown>, timer: { endsAt: number }, stagedKey: "brbMinutes" | "startingMinutes") {
+  const staged = target !== show ? (target as StagedShow) : null;
+  if (a.off) { timer.endsAt = 0; if (staged) delete staged[stagedKey]; return; }
+  if (a.at !== undefined) {
+    const at = Number(a.at);
+    if (!Number.isFinite(at) || at <= Date.now() || at > Date.now() + 24 * 3600_000) throw new Error("pick a time within the next 24 hours");
+    timer.endsAt = at; if (staged) delete staged[stagedKey]; return;
+  }
+  if (a.minutes === undefined) return;
+  const min = Number(a.minutes);
+  if (!Number.isFinite(min) || min <= 0 || min > 600) throw new Error("minutes must be between 0 and 600");
+  timer.endsAt = Date.now() + min * 60_000;
+  if (staged) staged[stagedKey] = min;     // counts down from "Go live"
+}
 const actions: Record<string, (a: any) => unknown> = {
   scene: (a) => { if (target === show) setScene(a.scene); else if (config.scenes[a.scene]) target.scene = a.scene; },
   // staging: on/off (off drops what was staged), "take" = staged goes on air, "discardStaged" = Next is On air again
@@ -942,9 +1002,14 @@ const actions: Record<string, (a: any) => unknown> = {
   },
   brb: (a) => {
     Object.assign(target.brb, a.brb ?? {});
-    if (a.minutes === undefined) return;
-    target.brb.endsAt = Date.now() + Number(a.minutes) * 60_000;
-    if (target !== show) (target as StagedShow).brbMinutes = Number(a.minutes);   // counts down from "Go live"
+    countdown(a, target.brb, "brbMinutes");
+  },
+  starting: (a) => { countdown(a, (target.starting ??= { endsAt: 0 }), "startingMinutes"); },
+  sceneSeconds: (a) => {
+    const sec = Number(a.seconds);
+    if (!config.scenes[a.scene]?.then) throw new Error("that scene has no timer");
+    if (!Number.isFinite(sec) || sec < 0 || sec > 600) throw new Error("seconds must be between 0 and 600");
+    show.sceneSeconds = { ...show.sceneSeconds, [a.scene]: sec };
   },
   ticker: (a) => { target.ticker = (a.ticker as string[]).map((s) => s.trim()).filter(Boolean); },
   feeds: (a) => { show.feeds = a.feeds; },

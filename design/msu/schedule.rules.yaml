@@ -1,0 +1,13 @@
+# Rules for schedule.svg (MSU): the day's matches (at most seven)
+enter:
+  - { target: title, play: slideDown }
+  - { target: rows, play: slideUp, delay: 200 }
+
+loop:
+  - { target: current, keyframes: [ { opacity: 1 }, { opacity: 0.4 }, { opacity: 1 } ], duration: 1800, easing: ease-in-out }
+
+repeat:
+  schedule: { dy: 112 }
+
+fx:
+  dust: { amount: 0.6 }

@@ -125,6 +125,7 @@
       </g>
       <g inkscape:label="when:done"><text inkscape:label="status-text" x="1212" y="144" style="font-family:Shader;font-size:26px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>THE MATCH IS OVER</tspan></text></g>
       <g inkscape:label="when:picks"><text inkscape:label="status-text" x="1212" y="144" style="font-family:Shader;font-size:26px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>THE NEXT MAP IS BEING CHOSEN</tspan></text></g>
+      <g inkscape:label="when:playing" style="display:none"><text inkscape:label="status-text" x="1212" y="144" style="font-family:Shader;font-size:26px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>EVERYONE IS READY · STARTING ANY MOMENT</tspan></text></g>
       <g inkscape:label="when:else"><text inkscape:label="status-text" x="1212" y="144" style="font-family:Shader;font-size:26px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.94;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>PLAYERS ARE GETTING READY</tspan></text></g>
     </g>
   </g>

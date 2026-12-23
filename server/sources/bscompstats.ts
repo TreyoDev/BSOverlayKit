@@ -584,6 +584,8 @@ export class BscsSource implements DataSource {
   /** The map with open scores that the One Fifteen mod's run is for: the one to play now, or one just played. */
   #runMap(m: Match): PlannedMap | null {
     const pm = m.plannedMaps.find((p) => !p.scoresClosed && !!this.#runOf(p));
+    // the maps need not be played in their order: one that is on is on (with TA in the match, TA's own order is the rule)
+    if (pm && !m.taMode && this.#feed!.run!.phase !== "done") return pm;
     return pm && m.plannedMaps.every((p) => p.scoresClosed || p.order >= pm.order || this.#awaiting(m, p)) ? pm : null;
   }
   #run(m: Match): FeedRun | null { return this.#runMap(m) ? this.#feed!.run : null; }
@@ -710,12 +712,14 @@ export class BscsSource implements DataSource {
     const awaiting = (p: PlannedMap) => this.#awaiting(m, p);
     const played = (p: PlannedMap) => playedMap(p) || awaiting(p);
     const pending = over ? [] : m.plannedMaps.filter(awaiting);
-    const current = over ? null : m.plannedMaps.find((p) => !p.scoresClosed && !awaiting(p)) ?? null;
-    // the One Fifteen mod's run of that map, and whether it is on
-    const run = current && this.#runMap(m) === current ? this.#run(m) : null;
+    // the One Fifteen mod's run and its map; then whether it is for the map in hand, and on
+    const runMap = this.#runMap(m);
+    const current = over ? null : runMap && !awaiting(runMap) ? runMap : m.plannedMaps.find((p) => !p.scoresClosed && !awaiting(p)) ?? null;
+    const run = current && runMap === current ? this.#run(m) : null;
     const inGame = !!run && run.phase !== "done";
     // the last map really played (one closed unplayed when the match was completed early is not it)
-    const lastClosed = [...m.plannedMaps].reverse().find(played) ?? null;
+    const justPlayed = m.plannedMaps.find((p) => awaiting(p) && !!this.#runOf(p));
+    const lastClosed = justPlayed ?? [...m.plannedMaps].reverse().find(played) ?? null;
     const waiting = m.pending?.waitingForPoolMapId ?? null;
     const phase: OverlayData["match"]["phase"] =
       over ? "done"
@@ -770,7 +774,8 @@ export class BscsSource implements DataSource {
       const go = lineupMap ? goOf(lineupMap, s) : null;
       const other = lineupMap ? goOf(lineupMap, s === "a" ? "b" : "a") : null;
       return {
-        ...blankSide(), ...this.#teamInfo(team), initials: team.name.slice(0, 1), points: m.scoreboard[s] + pending.filter((p) => sideOf(p.result.winnerId) === s).length,
+        ...blankSide(), ...this.#teamInfo(team), initials: team.name.slice(0, 1), points: m.scoreboard[s], // the site counts a map as soon as it is decided, closed or not
+       
         avatar: perMap === 1 ? playersOf(s)[0]?.avatar ?? "" : "",
         players: playersOf(s), roster: team.players.map((p) => p.name),
         members: team.players.map((p) => ({ name: p.name, avatar: this.#abs(p.avatar) })), seed: this.#seeds.get(team.id) ?? null, ...soFar(team.id, this.#slots, this.#squads),

@@ -263,7 +263,27 @@ Deno.test({ name: "a map finished on the mod is played before anyone closes its 
     assertEquals([live.at(-1)!.players!.a![0].runId, src.playing()?.run], ["run2", "run2"]);
   }, theMatch({
     format: { playersPerMap: 2, tiebreaker: "NONE", pickBanSequence: [1, 2].map(() => ({ actor: "COIN_WINNER", action: "PICK" })) },
-    plannedMaps: [map(1, "ta"), map(2)],
+    plannedMaps: [map(1, "ta"), map(2)], scoreboard: { a: 1, b: 0 },
+  }) as unknown as Record<string, unknown>);
+} });
+
+Deno.test({ name: "maps played in another order on the mod: the one that is on is shown, then its result, counted once", ...opts, async fn() {
+  await match(async ({ site, sent, live }) => {
+    assertEquals(sent.at(-1)!.map?.name, "Song 1");
+    site.set(run({ mapId: "p3", startAt: Date.now() }, everyone()));
+    await wait(() => live.at(-1)?.phase === "playing");
+    assertEquals([sent.at(-1)!.map?.name, sent.at(-1)!.match.mapNumber, sent.at(-1)!.playLive?.a1], ["Song 3", 3, "A1"]);
+    site.set({ ...site.run!, phase: "done" });
+    await wait(() => sent.at(-1)!.last);
+    const d = sent.at(-1)!;
+    assertEquals([d.last!.map.name, d.match.phase, d.next?.map.name, d.a.points, d.b.points], ["Song 3", "finished", "Song 1", 0, 1]);
+    // an earlier one after it: that one's result is up then, not the later map's
+    site.set(run({ id: "run2", mapId: "p2", startAt: Date.now() }, everyone()));
+    await wait(() => sent.at(-1)!.map?.name === "Song 2");
+    assertEquals(sent.at(-1)!.b.points, 1);
+  }, theMatch({
+    format: { playersPerMap: 2, tiebreaker: "NONE", pickBanSequence: [1, 2, 3].map(() => ({ actor: "COIN_WINNER", action: "PICK" })) },
+    plannedMaps: [map(1), map(2), map(3, "tb")], scoreboard: { a: 0, b: 1 },
   }) as unknown as Record<string, unknown>);
 } });
 

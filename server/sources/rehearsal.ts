@@ -272,13 +272,17 @@ export class RehearsalSite {
     this.#closeTimer = setTimeout(() => { if (this.match === m && this.#open(m) === pm && pm.start?.status?.phase === "finished" && !this.#playing) this.#close(m, pm); }, CLOSE_AFTER_MS);
   }
   #lastStart = 0;
+  /** Maps won, as the site counts them: every map that is decided, its scores closed or not. */
+  #count(m: Match) {
+    const won = (id: string) => m.plannedMaps.filter((p) => p.result?.decided && p.result.winnerId === id).length;
+    m.scoreboard = { a: won(m.teamA.id), b: won(m.teamB.id) };
+  }
   #close(m: Match, pm: PlannedMap) {
     clearTimeout(this.#closeTimer);
     const boxes = this.boxes();
     if (boxes) { this.#kept = { until: Date.now() + KEEP_BOXES_MS, boxes }; setTimeout(() => this.onChange(), KEEP_BOXES_MS + 100); }
     pm.scoresClosed = true;
-    const w = pm.result.winnerId;
-    if (w === m.teamA.id) m.scoreboard.a++; else if (w === m.teamB.id) m.scoreboard.b++;
+    this.#count(m);
     const need = this.#need(m);
     if (m.scoreboard.a >= need || m.scoreboard.b >= need || !this.#open(m)) return this.complete();
     this.#changed(`map ${pm.order} closed: ${m.scoreboard.a}-${m.scoreboard.b}`);
@@ -342,8 +346,6 @@ export class RehearsalSite {
       const last = [...m.plannedMaps].reverse().find((x) => x.scoresClosed && x.start?.status?.phase === "finished");
       if (last) {
         last.scoresClosed = false;
-        const w = last.result.winnerId;
-        if (w === m.teamA.id) m.scoreboard.a--; else if (w === m.teamB.id) m.scoreboard.b--;
         pm = last;
       }
     }
@@ -380,6 +382,7 @@ export class RehearsalSite {
   #changed(step: string) {
     this.step = step;
     const m = this.match;
+    if (m.state !== "COMPLETE") this.#count(m);
     for (const s of this.#streams) if (s.id === m.id) s.send("match", { match: m });
     this.#schedule();
     this.onChange();

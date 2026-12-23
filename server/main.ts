@@ -558,6 +558,8 @@ setInterval(() => {
  */
 function heldBack(l: LiveState | null): number {
   if (l?.phase === "playing") { alignedSongSeconds = Number(l.duration) || alignedSongSeconds; return 0; }
+  // stopped, or left by everyone, before the map's end: the song ends on screen that much sooner too
+  if (l === null && aligned) alignedSongSeconds = Math.min(alignedSongSeconds, Math.max(0, (Date.now() + viewerDelay() + syncHold() - aligned.zeroAt) / 1000));
   // (a run is over once its last result is in, a moment after the song; its last picture must have been up by then)
   return syncHold() + (l === null && modHoles().length ? 700 : 0);
 }

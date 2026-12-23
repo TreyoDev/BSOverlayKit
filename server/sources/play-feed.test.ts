@@ -6,6 +6,8 @@ import type { LiveState, OverlayData } from "../model.ts";
 import { BscsSource, type Match } from "./bscompstats.ts";
 import { PlayFeed } from "./play-feed.ts";
 import { batch, example, FakeModFeed, run } from "./play-feed.fake.ts";
+// @ts-ignore: a plain browser module (web/engine), no types
+import { runZero } from "../../web/engine/play.js";
 
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const wait = async (until: () => unknown, ms = 5000) => {
@@ -113,6 +115,42 @@ Deno.test("song time 0 is one moment for everyone: the buffer after the last pla
   const i = feed([{ id: "A1" }, { id: "B1", state: "left" }]);
   i.batch(wrapped("A1", batch(100_000, 0)));
   assertEquals(i.zeroAt(1000, 100_500), 104_000);
+  // someone waited for who goes away: song time 0 is still ahead for the others
+  const gone: Parameters<typeof run>[1] = [{ id: "B1", state: "ready", online: false }, { id: "B1", state: "left" }];
+  for (const b of gone) {
+    const j = feed([{ id: "A1" }, { id: "B1", state: "ready" }]);
+    j.batch(wrapped("A1", batch(100_000, 0)));
+    assertEquals(j.zeroAt(5000, 108_000), null);
+    j.message({ type: "watching", matchId: "m1", run: run({ startAt: 100_000 }, [{ id: "A1" }, b]) });
+    assertEquals(j.zeroAt(5000, 109_000), 110_000);
+  }
+  // this server came in the middle of the song: nothing was waited for, the picture is where the song is
+  const k = feed([{ id: "A1" }, { id: "B1", state: "lost" }]);
+  k.batch(wrapped("A1", batch(100_000, 0)));
+  assertEquals(k.zeroAt(5000, 140_000), 105_000);
+});
+
+Deno.test("a player who runs late: their numbers are as far behind them as their picture (chroviewer, playTime)", () => {
+  const f = new PlayFeed("ws://nowhere", "", "m1", () => {});
+  f.message({ type: "watching", matchId: "m1", run: run({ startAt: 100_000 }, [{ id: "A1" }, { id: "B1" }]) });
+  const say = (id: string, b: Uint8Array) => f.batch(new Uint8Array([2, 2, ...new TextEncoder().encode(id), ...b]));
+  say("A1", batch(100_000, 0));
+  say("B1", batch(108_000, 0));
+  assertEquals([f.songTime("A1", 105_000, 115_000), f.songTime("B1", 105_000, 115_000)], [10, 3.5]);
+  assertEquals(f.late(105_000), 6500);
+  assertEquals(f.songTime("C1", 105_000, 115_000), 10, "nothing known of them: the match's time");
+  // A1's game stands still, for longer than the buffer covers
+  say("A1", batch(107_000, 1));
+  assertEquals(f.songTime("A1", 105_000, 115_000), 4.5);
+});
+
+Deno.test("where the page puts a run's song time 0 (web/engine/play.js)", () => {
+  const play = { runId: "run1", zeroAt: 7, delay: 5000 }, now = { mixed: true, synced: "", reported: "", playing: ["0:t1"], common: 100_000 };
+  assertEquals(runZero(play, { ...now, mixed: false }), 7);
+  assertEquals(runZero(play, now), null, "nobody is lined up yet");
+  assertEquals(runZero(play, { ...now, synced: "0:t1|1:run1" }), 105_000);
+  assertEquals(runZero(play, { ...now, synced: "0:t1", reported: "0:t1" }), 105_000, "the others were lined up without it: it joins them");
+  assertEquals(runZero(play, { ...now, reported: "0:t0" }), null, "that was the song before");
 });
 
 Deno.test("numbers belong to a song time; a player is over where their song is, not when the message came", () => {
@@ -192,4 +230,76 @@ Deno.test({ name: "players of both kinds: each from their own; a run of another 
     await wait(() => live.at(-1)?.phase === "playing");
     assertEquals([live.at(-1)!.players!.a!.map((p) => p.playId), live.at(-1)!.players!.b!.map((p) => p.playId)], [["A1", undefined], ["B1", undefined]]);
   }, theMatch({ taMode: true, ta: { host: "h", port: 1 } }, { requestedAt: "r1", status: { phase: "playing", startedAt: new Date().toISOString(), players: ["A2", "B2"].map((playerId) => ({ playerId, state: "playing" })) } }) as unknown as Record<string, unknown>);
+} });
+
+const score = (playerId: string, accuracy: number) => ({ playerId, playerName: playerId, score: accuracy * 1e6, accuracy, failed: false });
+/** Map `n` of the match, with a winner once its scores are in. */
+const map = (n: number, winner?: string, closed = false, start: unknown = null) => ({
+  order: n, poolMapId: `p${n}`, matchMapId: `mm${n}`, map: { poolMapId: `p${n}`, name: `Song ${n}`, duration: 100, difficultyLabel: "Expert+" },
+  lineups: { ta: ["A1", "A2"], tb: ["B1", "B2"] }, goes: {}, scoresClosed: closed, start,
+  scores: winner ? { ta: [score("A1", 0.9), score("A2", 0.9)], tb: [score("B1", 0.8), score("B2", 0.8)] } : { ta: [], tb: [] },
+  result: { winnerId: winner ?? null, decided: !!winner },
+});
+const settle = () => new Promise((r) => setTimeout(r, 100));
+const everyone = () => four("A1", "A2", "B1", "B2");
+
+Deno.test({ name: "a map finished on the mod is played before anyone closes its scores, and stays so while the next one is on", ...opts, async fn() {
+  await match(async ({ site, src, sent, live }) => {
+    site.set(run({ startAt: Date.now() - 1000 }, everyone()));
+    await wait(() => live.at(-1)?.phase === "playing");
+    assertEquals([sent.at(-1)!.last, sent.at(-1)!.map?.name], [null, "Song 1"], "still going, whatever scores are in");
+    site.set({ ...site.run!, phase: "done" });
+    await wait(() => sent.at(-1)!.last);
+    let d = sent.at(-1)!;
+    assertEquals([d.last!.map.name, d.last!.winner, d.match.phase, d.map?.name, d.next?.map.name, d.a.points], ["Song 1", "a", "finished", "Song 1", "Song 2", 1]);
+    assertEquals(d.playLive, null, "the old run's players are not in the next map's boxes");
+    // the next map is played with the first one's scores still open
+    site.set(run({ id: "run2", mapId: "p2", phase: "loading" }, everyone()));
+    await wait(() => live.at(-1)?.phase === "loading");
+    site.set(run({ id: "run2", mapId: "p2", startAt: Date.now() }, everyone()));
+    await wait(() => live.at(-1)?.phase === "playing");
+    d = sent.at(-1)!;
+    assertEquals([d.last!.map.name, d.map?.name, d.match.mapNumber, d.match.phase, d.playLive?.a1, d.a.points], ["Song 1", "Song 2", 2, "waiting", "A1", 1]);
+    assertEquals([live.at(-1)!.players!.a![0].runId, src.playing()?.run], ["run2", "run2"]);
+  }, theMatch({
+    format: { playersPerMap: 2, tiebreaker: "NONE", pickBanSequence: [1, 2].map(() => ({ actor: "COIN_WINNER", action: "PICK" })) },
+    plannedMaps: [map(1, "ta"), map(2)],
+  }) as unknown as Record<string, unknown>);
+} });
+
+Deno.test({ name: "a map played again through TA after the mod: the old run is out of it for good, also once TA is finished", ...opts, async fn() {
+  const start = (phase: string) => ({ requestedAt: new Date().toISOString(), status: { phase, players: [] } });
+  for (const phase of ["playing", "finished", "error"]) {
+    await match(async ({ site, sent }) => {
+      site.set(run({ phase: "done", startAt: Date.now() - 200_000 }, everyone()));
+      await settle();
+      assertEquals([sent.at(-1)!.playLive, Object.keys(sent.at(-1)!.taLive!.players)], [null, ["a1", "a2", "b1", "b2"]], phase);
+      // a run begun after TA's start is the newer one
+      site.set(run({ id: "run2", startAt: Date.now() + 1000 }, everyone()));
+      await wait(() => sent.at(-1)!.playLive);
+      site.set({ ...site.run!, phase: "done" });
+      await settle();
+      assertEquals(sent.at(-1)!.playLive?.a1, "A1", phase);
+    }, theMatch({ taMode: true, ta: { host: "h", port: 1 }, plannedMaps: [map(1, undefined, false, start(phase))] }) as unknown as Record<string, unknown>);
+  }
+} });
+
+Deno.test({ name: "players of both kinds: the map is not over while those on TA still play", ...opts, async fn() {
+  await match(async ({ site, sent }) => {
+    site.set(run({ phase: "done", startAt: Date.now() }, four("A1", "B1")));
+    await settle();
+    assertEquals([sent.at(-1)!.last, sent.at(-1)!.playLive], [null, { a1: "A1", b1: "B1" }]);
+  }, theMatch({ taMode: true, ta: { host: "h", port: 1 }, plannedMaps: [map(1, "ta", false, { requestedAt: new Date(Date.now() - 20_000).toISOString(), status: { phase: "playing", players: [] } })] }) as unknown as Record<string, unknown>);
+} });
+
+Deno.test({ name: "a decided match: a map played on the mod anyway is shown", ...opts, async fn() {
+  await match(async ({ site, src, sent, live }) => {
+    assertEquals(sent.at(-1)!.match.phase, "done");
+    site.set(run({ mapId: "p3", startAt: Date.now() }, everyone()));
+    await wait(() => live.at(-1)?.phase === "playing");
+    assertEquals([sent.at(-1)!.map?.name, sent.at(-1)!.playLive?.a1, src.playing()?.players.length], ["Song 3", "A1", 4]);
+  }, theMatch({
+    format: { playersPerMap: 2, tiebreaker: "NONE", pickBanSequence: [1, 2, 3].map(() => ({ actor: "COIN_WINNER", action: "PICK" })) },
+    plannedMaps: [map(1, "ta", true), map(2, "ta", true), map(3)],
+  }) as unknown as Record<string, unknown>);
 } });

@@ -2,7 +2,7 @@
 import { Scene } from "/engine/scene.js";
 import { makeBoard } from "/engine/board.js";
 import { makeVoices } from "/engine/voices.js";
-import { makePlay } from "/engine/play.js";
+import { makePlay, runZero } from "/engine/play.js";
 import { viewerSettings } from "/engine/viewer-settings.js";
 
 const params = new URLSearchParams(location.search);
@@ -739,8 +739,9 @@ function playAsLive(live) {
 function placePlay() {
   const p = state?.play;
   if (!p) return;
-  const mixed = pool.some((f) => f.hole && f.want?.taLive);
-  const at = mixed ? (liveSynced.includes(p.runId) ? liveCommon + p.delay : null) : p.zeroAt;
+  const others = pool.filter((f) => f.hole && f.want?.taLive);
+  const playing = others.filter((f) => ["buffering", "watching"].includes(f.live?.status)).map((f) => `${f.i}:${f.live.streamId}`);
+  const at = runZero(p, { mixed: others.length > 0, synced: liveSynced, reported: liveReported, playing, common: liveCommon });
   if (at !== null) play.zero(p.runId, at, play.offset(p));
 }
 

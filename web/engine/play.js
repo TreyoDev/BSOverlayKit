@@ -61,3 +61,12 @@ export function makePlay({ key, tell }) {
     },
   };
 }
+
+/** Where song time 0 of a run is (site time), or null while that is not known. `play`: the server's word. `mixed`: some
+ *  players are on TA; then all go by the start the page put the live viewers on (`common`), if the run was one of them
+ *  (`synced`), or if the others were lined up without it (`reported`) and still play (`playing`): it joins them. */
+export function runZero(play, { mixed, synced, reported, playing, common }) {
+  if (!mixed) return play.zeroAt;
+  const lined = reported.split("|");
+  return synced.includes(play.runId) || playing.some((id) => lined.includes(id)) ? common + play.delay : null;
+}

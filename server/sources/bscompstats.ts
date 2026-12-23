@@ -481,13 +481,14 @@ export class BscsSource implements DataSource {
   /**
    * Whether the match is over, and who won. The site says so once an organiser completes it; before that, a match
    * won on maps is over as soon as one side has the maps it needs (3-1 in a best of five: the tiebreaker is still
-   * on the plan, but nobody will play it). A map that has been started in TA anyway is played: not over.
+   * on the plan, but nobody will play it). A map that has been started anyway, in TA or in the One Fifteen mod, is
+   * played: not over.
    */
   #over(m: Match): { over: boolean; winner: Side | null } {
     const sideOf = (teamId: string | null): Side | null => (teamId === m.teamA.id ? "a" : teamId === m.teamB.id ? "b" : null);
     if (m.state === "COMPLETE") return { over: true, winner: sideOf(m.winnerId) };
     if (m.format.winCondition === "AGGREGATE_MARGIN") return { over: false, winner: null };
-    if (m.plannedMaps.find((p) => !p.scoresClosed)?.start?.requestedAt) return { over: false, winner: null };
+    if (m.plannedMaps.find((p) => !p.scoresClosed)?.start?.requestedAt || this.#run(m)) return { over: false, winner: null };
     const picks = m.format.pickBanSequence.filter((s) => s.action === "PICK").length;
     const slots = picks + (m.format.tiebreaker && m.format.tiebreaker !== "NONE" ? 1 : 0);
     const need = Math.floor(slots / 2) + 1;
@@ -559,13 +560,33 @@ export class BscsSource implements DataSource {
     this.#sendLive();
   }
 
-  /** The One Fifteen mod's run of the map in hand, unless that map is being played through TA after it. */
-  #run(m: Match): FeedRun | null {
-    const pm = m.plannedMaps.find((p) => !p.scoresClosed), run = this.#feed?.run;
-    if (!pm || !run || run.mapId !== pm.poolMapId) return null;
-    const ta = m.taMode && pm.start?.requestedAt ? pm.start.status?.phase ?? "" : "";
-    return run.phase === "done" && ["waiting", "loading", "ready", "playing"].includes(ta) ? null : run;
+  /** The One Fifteen mod's run of this map, unless the map was started again in TA after it. */
+  #runOf(p: PlannedMap): FeedRun | null {
+    const run = this.#feed?.run;
+    if (!run || run.mapId !== p.poolMapId) return null;
+    return run.phase === "done" && Date.parse(p.start?.requestedAt ?? "") > (run.startAt ?? 0) ? null : run;
   }
+  /**
+   * A map whose song is over and whose scores are in, but which the referee has not closed yet. The site never closes
+   * a map played on the One Fifteen mod by itself. It is shown as played: its result is up, and the map after it is the
+   * one up next. A restart of it (a replay) takes it out of this again.
+   */
+  #awaiting(m: Match, p: PlannedMap): boolean {
+    if (p.scoresClosed || p.result?.decided !== true) return false;
+    if (![m.teamA, m.teamB].every((t) => (p.scores?.[t.id]?.length ?? 0) > 0 || (p.goes?.[t.id] ?? []).some((g) => g.runs?.length))) return false;
+    const run = this.#runOf(p), ta = p.start?.status?.phase ?? "";
+    if (run && run.phase !== "done") return false;
+    if (ta === "finished") return true;
+    if (p.start?.requestedAt && ta !== "error") return false;      // (players of both kinds: those on TA are not done)
+    // its run is over, or the mod is on a map after it by now
+    return !!run || (m.plannedMaps.find((x) => x.poolMapId === this.#feed?.run?.mapId)?.order ?? 0) > p.order;
+  }
+  /** The map with open scores that the One Fifteen mod's run is for: the one to play now, or one just played. */
+  #runMap(m: Match): PlannedMap | null {
+    const pm = m.plannedMaps.find((p) => !p.scoresClosed && !!this.#runOf(p));
+    return pm && m.plannedMaps.every((p) => p.scoresClosed || p.order >= pm.order || this.#awaiting(m, p)) ? pm : null;
+  }
+  #run(m: Match): FeedRun | null { return this.#runMap(m) ? this.#feed!.run : null; }
   /** Whether this player plays the map in hand with the One Fifteen mod. In a TA match someone in the run whose game has
    *  not shown up is taken to be on TA. */
   #onMod(m: Match, run: FeedRun | null, id: string): boolean {
@@ -577,14 +598,14 @@ export class BscsSource implements DataSource {
     const m = this.#match;
     if (!m || this.#over(m).over) return null;
     const run = this.#run(m), ta = this.#taState(m), mod = this.#modState(m, run);
-    if (!mod || !ta) return mod ?? ta;
-    const pm = m.plannedMaps.find((p) => !p.scoresClosed)!;
+    const pm = this.#runMap(m);
+    if (!mod || !ta || !pm || pm !== m.plannedMaps.find((p) => !p.scoresClosed)) return mod ?? ta;
     const each = (team: string, side: "a" | "b") => (pm.lineups[team] ?? []).map((id, i) => (this.#onMod(m, run, id) ? mod : ta).players?.[side]?.[i] ?? {});
     return { ...(mod.phase === "playing" ? mod : ta), players: { a: each(m.teamA.id, "a"), b: each(m.teamB.id, "b") } };
   }
   /** The live state of a run. The numbers are not in it: main.ts looks them up for the moment on screen (`playId`). */
   #modState(m: Match, run: FeedRun | null): LiveState | null {
-    const pm = m.plannedMaps.find((p) => !p.scoresClosed);
+    const pm = this.#runMap(m);
     if (!pm || !run || !["loading", "entering", "playing"].includes(run.phase)) return null;
     const blank = (id: string) => ({ acc: null, score: 0, combo: 0, misses: 0, finished: false, ...(this.#onMod(m, run, id) ? { playId: id, runId: run.id } : {}) });
     const state = {
@@ -650,7 +671,7 @@ export class BscsSource implements DataSource {
   #playingMod(m: Match): PlayingNow | null {
     const run = this.#run(m), feed = this.#feed;
     if (!run?.startAt || run.phase !== "playing" || !feed?.fresh) return null;
-    const until = run.startAt - feed.clock + (Number(m.plannedMaps.find((p) => !p.scoresClosed)?.map.duration) || 600) * 1000 + 35_000;
+    const until = run.startAt - feed.clock + (Number(this.#runMap(m)?.map.duration) || 600) * 1000 + 35_000;
     const players = run.players.filter((p) => p.state === "playing").map((p) => p.id);
     return players.length && Date.now() < until ? { run: run.id, until, players } : null;
   }
@@ -686,23 +707,21 @@ export class BscsSource implements DataSource {
     const need = Math.floor(slots / 2) + 1;
     const { over, winner } = this.#over(m);
 
-    // A map whose song is over and whose scores are in, but which the referee has not closed yet (a run that was not
-    // clean: a score taken from the live feed, a fail, a quit) is shown as played: its result is up, and the map
-    // after it is the one up next. It was shown as "up next" itself until it was closed. A restart of it (a replay)
-    // takes it out of this again.
-    const awaiting = (p: PlannedMap) => !p.scoresClosed && p.start?.status?.phase === "finished" && p.result?.decided === true
-      && [A, B].every((t) => (p.scores?.[t.id]?.length ?? 0) > 0 || (p.goes?.[t.id] ?? []).some((g) => g.runs?.length));
+    const awaiting = (p: PlannedMap) => this.#awaiting(m, p);
     const played = (p: PlannedMap) => playedMap(p) || awaiting(p);
-    const pendingMap = over ? null : m.plannedMaps.find(awaiting) ?? null;
+    const pending = over ? [] : m.plannedMaps.filter(awaiting);
     const current = over ? null : m.plannedMaps.find((p) => !p.scoresClosed && !awaiting(p)) ?? null;
+    // the One Fifteen mod's run of that map, and whether it is on
+    const run = current && this.#runMap(m) === current ? this.#run(m) : null;
+    const inGame = !!run && run.phase !== "done";
     // the last map really played (one closed unplayed when the match was completed early is not it)
     const lastClosed = [...m.plannedMaps].reverse().find(played) ?? null;
     const waiting = m.pending?.waitingForPoolMapId ?? null;
     const phase: OverlayData["match"]["phase"] =
       over ? "done"
       // the result stays up for a while, but not past the next map's start (then the live song is what is shown)
-      : pendingMap ? "finished"
-      : Date.now() < this.#finishedUntil && lastClosed && !current?.start?.requestedAt ? "finished"
+      : pending.length && !inGame ? "finished"
+      : Date.now() < this.#finishedUntil && lastClosed && !current?.start?.requestedAt && !inGame ? "finished"
       : m.pending && !waiting ? "picks"
       : current ? "waiting"
       : "finished";
@@ -751,7 +770,7 @@ export class BscsSource implements DataSource {
       const go = lineupMap ? goOf(lineupMap, s) : null;
       const other = lineupMap ? goOf(lineupMap, s === "a" ? "b" : "a") : null;
       return {
-        ...blankSide(), ...this.#teamInfo(team), initials: team.name.slice(0, 1), points: m.scoreboard[s] + (pendingMap && sideOf(pendingMap.result.winnerId) === s ? 1 : 0),
+        ...blankSide(), ...this.#teamInfo(team), initials: team.name.slice(0, 1), points: m.scoreboard[s] + pending.filter((p) => sideOf(p.result.winnerId) === s).length,
         avatar: perMap === 1 ? playersOf(s)[0]?.avatar ?? "" : "",
         players: playersOf(s), roster: team.players.map((p) => p.name),
         members: team.players.map((p) => ({ name: p.name, avatar: this.#abs(p.avatar) })), seed: this.#seeds.get(team.id) ?? null, ...soFar(team.id, this.#slots, this.#squads),
@@ -817,7 +836,6 @@ export class BscsSource implements DataSource {
 
     // the match over: the map that decided it stays up (its result is what is being announced)
     const shown = focus ?? (over ? lastClosed : null);
-    const run = this.#run(m);
     const a = side("a"), b = side("b");
     const diff = (a.acc ?? 0) - (b.acc ?? 0);
     this.#emit({

@@ -451,6 +451,8 @@ function modHoles(): string[] { return Object.keys(liveData?.playLive ?? {}); }
 /** Song time 0 of the One Fifteen run on screen, in this server's time. Null while it is not settled. */
 function playZero(feed: PlayFeed): number | null {
   if (feed.run && aligned?.song.includes(feed.run.id)) return aligned.zeroAt;
+  // players of both kinds, and the pages lined the others up without this run: it joins them at their song time
+  if (feed.run?.startAt && taHoles().length && aligned && !aligned.song.startsWith("mod:") && Date.now() < aligned.zeroAt + alignedSongSeconds * 1000) return aligned.zeroAt;
   const zero = feed.zeroAt(viewerDelay());
   // (players of both kinds: the pages say it. With no page open nobody does, and the numbers go on without)
   return zero === null || (taHoles().length && Date.now() + feed.clock < zero + 25_000) ? null : zero - feed.clock;
@@ -464,8 +466,8 @@ function inPicture(l: LiveState | null): LiveState | null {
   const at = (p: LivePlayer): LivePlayer => {
     if (!p.playId || p.runId !== feed.run?.id) return p;      // (a run after it is on its way: the last numbers stay)
     any = true;
-    const n = feed.numbers(p.playId, time);
-    return { playId: p.playId, runId: p.runId, score: n.score, acc: n.maxSoFar ? n.score / n.maxSoFar : null, combo: n.combo, misses: n.misses, finished: time > 0 && n.finished };
+    const own = zero === null ? -1 : feed.songTime(p.playId, zero + feed.clock), n = feed.numbers(p.playId, own);
+    return { playId: p.playId, runId: p.runId, score: n.score, acc: n.maxSoFar ? n.score / n.maxSoFar : null, combo: n.combo, misses: n.misses, finished: own > 0 && n.finished };
   };
   const players = { a: l.players.a?.map(at), b: l.players.b?.map(at) };
   return any ? { ...l, players, time: Math.max(0, Math.min(time, Number(l.duration) || time)) } : l;
@@ -479,14 +481,17 @@ function playMsg() {
 let playSaid = "";
 setInterval(() => {
   const feed = source.feed?.();
-  if (!feed?.run || !modHoles().length) return;
+  if (!feed?.run) return;
+  // (also once the run is over and its players are no longer in the boxes to come: their last seconds are on screen)
+  const shown = live?.phase === "playing" ? inPicture(live) : live;
+  if (shown !== live) setLive(shown);
+  if (!modHoles().length) return;
   const zero = playZero(feed), run = feed.run.id;
   if (zero !== null && !taHoles().length && !aligned?.song.includes(run)) {
     say(`One Fifteen run ${run}: song time 0 on screen in ${Math.round(zero - Date.now())} ms`);
     setAligned(`mod:${run}`, zero, Object.fromEntries(Object.entries(liveData!.playLive!).map(([hole, id]) => [hole, feed.ahead(id, viewerDelay())])));
   }
   if (playSaid !== `${run} ${zero}`) { playSaid = `${run} ${zero}`; dirty = true; }
-  if (live?.phase === "playing") setLive(inPicture(live));
 }, 200);
 let zeroWaiters: { run: () => void; timer: ReturnType<typeof setTimeout> }[] = [];
 /** How long a rule waits for the pages to line the replays up before it switches anyway. */
@@ -573,7 +578,9 @@ function syncHold(): number {
 function siteDataHold(): number {
   const base = Math.max(0, show.streamDelayMs) + syncHold();
   if (!aligned) return base;
-  const now = Date.now(), end = aligned.zeroAt + alignedSongSeconds * 1000;
+  // (a player of the One Fifteen mod who runs late is still on screen after the others' song is over)
+  const feed = source.feed?.(), late = feed?.run && aligned.song.includes(feed.run.id) ? feed.late(aligned.zeroAt + feed.clock) : 0;
+  const now = Date.now(), end = aligned.zeroAt + alignedSongSeconds * 1000 + late;
   if (now < aligned.zeroAt - viewerDelay() || now > end + 90_000) return base;
   const asPictures = viewerDelay() + syncHold();
   return Math.max(base, Math.min(asPictures, end + 300 - now));

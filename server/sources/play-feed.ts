@@ -14,6 +14,9 @@ export interface FeedNumbers { time: number; score: number; maxSoFar: number; co
 
 /** Shorter than this and the notes' cuts (sent up to a second late) would not be there in time. */
 export const MIN_BUFFER_MS = 4000;
+/** A player who runs late is shown this far behind their own play: the same as BEHIND_LATE_PLAYER_S in the viewer
+ *  (chroviewer, src/modules/live/play-song.ts). Change the two together. */
+export const BEHIND_LATE_PLAYER_MS = 3500;
 /** Someone still loading when the others have begun is waited for this long. */
 const LATE_START_MS = 20_000;
 const QUIET_MS = 10_000;
@@ -28,6 +31,8 @@ interface Track {
   messages: Uint8Array[];
   /** Site time (ms) of song time 0; null before the first batch. */
   startedAt: number | null;
+  /** The same by the newest batch: later where the game stood still. */
+  startedAtNow: number | null;
   rate: number;
   /** Song time there is data up to. */
   to: number;
@@ -50,6 +55,8 @@ export class PlayFeed {
   clock = 0;
   #tracks = new Map<string, Track>();
   #zero: number | null = null;
+  /** Song time 0 would have been on screen by now, but for someone still on their way in. */
+  #waited = false;
   #ws: WebSocket | null = null;
   #timer?: ReturnType<typeof setTimeout>;
   #stopped = false;
@@ -132,6 +139,7 @@ export class PlayFeed {
       if (run?.id !== this.run?.id) {
         this.#tracks.clear();
         this.#zero = null;
+        this.#waited = false;
         this.run = run;
         for (const p of this.#pages) p.begin();
       }
@@ -146,7 +154,7 @@ export class PlayFeed {
   }
   #track(playerId: string): Track {
     let t = this.#tracks.get(playerId);
-    if (!t) this.#tracks.set(playerId, t = { messages: [], startedAt: null, rate: 1, to: 0, ended: false, numbers: [], quick: [] });
+    if (!t) this.#tracks.set(playerId, t = { messages: [], startedAt: null, startedAtNow: null, rate: 1, to: 0, ended: false, numbers: [], quick: [] });
     return t;
   }
 
@@ -161,6 +169,7 @@ export class PlayFeed {
       t.rate = RATES[batch?.begin?.modifiers.find((x) => RATES[x]) ?? ""] ?? 1;
       t.startedAt = head.at - (head.to / t.rate) * 1000;
     }
+    t.startedAtNow = head.at - (head.to / t.rate) * 1000;
     t.messages.push(message);
     t.to = head.to;
     t.ended = head.last;
@@ -188,11 +197,25 @@ export class PlayFeed {
       const passed = now + this.clock - run.startAt;
       if (passed < buffer - 1000 || now - this.#openedAt < 1500) return null;
       if (missing.some((p) => p.online && NOT_BEGUN.includes(p.state))) {
-        if (passed < LATE_START_MS) return null;
+        if (passed < LATE_START_MS) { this.#waited = true; return null; }
         start = Math.max(start, run.startAt + LATE_START_MS + 2000 - buffer);
       }
     }
+    // the wait ended without them (they left, or their line went): the others are still seen from the start
+    if (this.#waited) start = Math.max(start, now + this.clock + 1000 - buffer);
     return this.#zero = start + buffer;
+  }
+
+  /** The song time (seconds) of this player on screen, when the match's song time 0 is at `zeroAt` (site time). As the
+   *  viewer has it (play-song.ts, playTime): one who runs late for good is shown a little behind their own play. */
+  songTime(playerId: string, zeroAt: number, now = Date.now()): number {
+    const own = this.#tracks.get(playerId)?.startedAtNow ?? null;
+    return (now + this.clock - Math.max(zeroAt, own === null ? -Infinity : own + BEHIND_LATE_PLAYER_MS)) / 1000 * this.rate;
+  }
+
+  /** How long after the match's song time a player who runs late is on screen (ms), the latest of them. */
+  late(zeroAt: number): number {
+    return Math.max(0, ...[...this.#tracks.values()].map((t) => (t.startedAtNow === null ? 0 : t.startedAtNow + BEHIND_LATE_PLAYER_MS - zeroAt)));
   }
 
   /** How much further behind than the buffer this player is shown (ms), because someone began after them. */

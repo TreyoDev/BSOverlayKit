@@ -86,7 +86,8 @@
         </g>
         <g inkscape:label="won show:item.winner" style="display:none">
           <rect inkscape:label="color:item.winner" x="232" y="370" width="104" height="28" rx="7" fill="#ffffff"/>
-          <text x="284" y="389" style="font-family:Oxanium;font-weight:800;font-size:13px;text-anchor:middle;fill:#ffffff"><tspan>WON · {item.winnerName | upper}</tspan></text>
+          <text inkscape:label="show:item.winner" x="284" y="389" style="font-family:Oxanium;font-weight:800;font-size:13px;text-anchor:middle;fill:#ffffff"><tspan>WON · {item.winnerName | upper}</tspan></text>
+          <text inkscape:label="hide:item.winner" x="284" y="389" style="font-family:Oxanium;font-weight:800;font-size:13px;text-anchor:middle;fill:#ffffff"><tspan>TIE</tspan></text>
         </g>
       </g>
     </g>

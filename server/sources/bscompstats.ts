@@ -578,7 +578,8 @@ export class BscsSource implements DataSource {
     if (run && run.phase !== "done") return false;
     if (ta === "finished") return true;
     if (p.start?.requestedAt && ta !== "error") return false;      // (players of both kinds: those on TA are not done)
-    // its run is over, or the mod is on a map after it by now
+    // its run is over, or the mod is on another map by now (with TA in the match: on a map after it, TA's own order being the rule)
+    if (!m.taMode && this.#feed?.run) return true;
     return !!run || (m.plannedMaps.find((x) => x.poolMapId === this.#feed?.run?.mapId)?.order ?? 0) > p.order;
   }
   /** The map with open scores that the One Fifteen mod's run is for: the one to play now, or one just played. */
@@ -812,7 +813,7 @@ export class BscsSource implements DataSource {
       };
       const ra = res("a"), rb = res("b");
       const w = sideOf(p.result.winnerId);
-      return { index: n + 1, map: mapData(p.map), winner: w, winnerName: nameOf(w), pickedBy: sideOf(p.pickedByTeamId), a: ra, b: rb, diff: ra.acc - rb.acc };
+      return { index: Math.min(slots, p.order) || n + 1, map: mapData(p.map), winner: w, winnerName: nameOf(w), pickedBy: sideOf(p.pickedByTeamId), a: ra, b: rb, diff: ra.acc - rb.acc };
     });
 
     const coin = m.coinFlipWinnerId;
@@ -874,7 +875,8 @@ export class BscsSource implements DataSource {
         steps,
       },
       results,
-      last: results.at(-1) ?? null,
+      // the one played last, also when the maps were not played in their order
+      last: results.find((r) => r.index === lastClosed?.order) ?? results.at(-1) ?? null,
       upNext: this.#schedule.filter((x) => x.state === "upcoming" && x.id !== m.id).slice(0, 3).map(({ label, a, b }) => ({ label, a, b })),
       schedule: this.#schedule.map(({ id, ...x }) => ({ ...x, current: id === m.id })),
       bracket: this.#bracket,

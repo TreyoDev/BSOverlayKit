@@ -167,12 +167,14 @@ Deno.test("numbers belong to a song time; a player is over where their song is, 
 });
 
 /** The match source on a stub site, with the stand-in feed. */
-async function match(t: (x: { site: FakeModFeed; src: BscsSource; sent: OverlayData[]; live: (LiveState | null)[]; events: string[] }) => Promise<void>, m: Record<string, unknown>) {
+async function match(t: (x: { site: FakeModFeed; src: BscsSource; sent: OverlayData[]; live: (LiveState | null)[]; events: string[]; change: (m: Record<string, unknown>) => void }) => Promise<void>, m: Record<string, unknown>) {
   const site = new FakeModFeed("m1");
   const encoder = new TextEncoder();
+  let stream: ReadableStreamDefaultController<Uint8Array>;
+  const change = (m: Record<string, unknown>) => stream.enqueue(encoder.encode(`event: match\ndata: ${JSON.stringify({ match: m })}\n\n`));
   const src = new BscsSource({ url: "http://site.invalid", match: "m1", feed: site.url, fetch: ((input: string) => {
     if (String(input).endsWith("/events")) {
-      return Promise.resolve(new Response(new ReadableStream({ start: (c) => c.enqueue(encoder.encode(`event: match\ndata: ${JSON.stringify({ match: m })}\n\n`)) }), { headers: { "content-type": "text/event-stream" } }));
+      return Promise.resolve(new Response(new ReadableStream({ start: (c) => { stream = c; change(m); } }), { headers: { "content-type": "text/event-stream" } }));
     }
     return Promise.resolve(String(input).endsWith("/me") ? Response.json({ key: { id: "k" } }) : new Response("{}", { status: 404 }));
   }) as typeof fetch }, "key");
@@ -180,7 +182,7 @@ async function match(t: (x: { site: FakeModFeed; src: BscsSource; sent: OverlayD
   try {
     await src.start((d) => sent.push(d), (e) => events.push(e.name), (l) => live.push(l));
     await wait(() => site.sockets.size && sent.at(-1)?.map);
-    await t({ site, src, sent, live, events });
+    await t({ site, src, sent, live, events, change });
   } finally { await src.stop(); await site.stop(); }
 }
 const theMatch = (extra: Record<string, unknown> = {}, start: unknown = null) => ({
@@ -267,8 +269,11 @@ Deno.test({ name: "a map finished on the mod is played before anyone closes its 
   }) as unknown as Record<string, unknown>);
 } });
 
+const three = (plannedMaps: unknown[], scoreboard: { a: number; b: number }) => theMatch({
+  format: { playersPerMap: 2, tiebreaker: "NONE", pickBanSequence: [1, 2, 3].map(() => ({ actor: "COIN_WINNER", action: "PICK" })) }, plannedMaps, scoreboard,
+}) as unknown as Record<string, unknown>;
 Deno.test({ name: "maps played in another order on the mod: the one that is on is shown, then its result, counted once", ...opts, async fn() {
-  await match(async ({ site, sent, live }) => {
+  await match(async ({ site, sent, live, change }) => {
     assertEquals(sent.at(-1)!.map?.name, "Song 1");
     site.set(run({ mapId: "p3", startAt: Date.now() }, everyone()));
     await wait(() => live.at(-1)?.phase === "playing");
@@ -276,15 +281,16 @@ Deno.test({ name: "maps played in another order on the mod: the one that is on i
     site.set({ ...site.run!, phase: "done" });
     await wait(() => sent.at(-1)!.last);
     const d = sent.at(-1)!;
-    assertEquals([d.last!.map.name, d.match.phase, d.next?.map.name, d.a.points, d.b.points], ["Song 3", "finished", "Song 1", 0, 1]);
+    assertEquals([d.last!.map.name, d.last!.index, d.match.phase, d.next?.map.name, d.a.points, d.b.points], ["Song 3", 3, "finished", "Song 1", 0, 1]);
     // an earlier one after it: that one's result is up then, not the later map's
     site.set(run({ id: "run2", mapId: "p2", startAt: Date.now() }, everyone()));
     await wait(() => sent.at(-1)!.map?.name === "Song 2");
     assertEquals(sent.at(-1)!.b.points, 1);
-  }, theMatch({
-    format: { playersPerMap: 2, tiebreaker: "NONE", pickBanSequence: [1, 2, 3].map(() => ({ actor: "COIN_WINNER", action: "PICK" })) },
-    plannedMaps: [map(1), map(2), map(3, "tb")], scoreboard: { a: 0, b: 1 },
-  }) as unknown as Record<string, unknown>);
+    site.set({ ...site.run!, phase: "done" });
+    change(three([map(1), map(2, "ta"), map(3, "tb")], { a: 1, b: 1 }));
+    await wait(() => sent.at(-1)!.last?.map.name === "Song 2");
+    assertEquals([sent.at(-1)!.last!.index, sent.at(-1)!.last!.winner, sent.at(-1)!.results.map((r) => r.index)], [2, "a", [2, 3]]);
+  }, three([map(1), map(2), map(3, "tb")], { a: 0, b: 1 }));
 } });
 
 Deno.test({ name: "a map played again through TA after the mod: the old run is out of it for good, also once TA is finished", ...opts, async fn() {

@@ -71,7 +71,8 @@
           <text inkscape:label="fit:1400" x="960" y="222" style="font-family:Shader;font-size:30px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.08;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>NOW PLAYING · MAP {match.mapNumber} · {map.name | upper}</tspan></text>
         </g>
         <g inkscape:label="when:finished" style="display:none">
-          <text inkscape:label="fit:1400" x="960" y="222" style="font-family:Shader;font-size:30px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.08;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{last.winnerName | upper} TAKES MAP {last.index}</tspan></text>
+          <text inkscape:label="fit:1400 show:last.winner" x="960" y="222" style="font-family:Shader;font-size:30px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.08;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{last.winnerName | upper} TAKES MAP {last.index}</tspan></text>
+          <text inkscape:label="fit:1400 hide:last.winner" x="960" y="222" style="font-family:Shader;font-size:30px;letter-spacing:3px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:1.08;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>MAP {last.index} IS A TIE</tspan></text>
         </g>
       </g>
     </g>
@@ -103,7 +104,7 @@
         <rect x="84" y="282" width="216" height="216" rx="10" fill="none" stroke="url(#cream)" stroke-width="1.5" opacity=".6"/>
         <text inkscape:label="{item.name | upper} fit:212" x="86" y="522" style="font-family:Shader;font-size:20px;letter-spacing:1px;text-anchor:start;fill:url(#cream);stroke:url(#cream);stroke-width:0.8;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>SONG NAME</tspan></text>
         <text inkscape:label="{item.artist} fit:212" x="86" y="545" style="font-family:Geom Graphic;font-size:15px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>Artist</tspan></text>
-        <text x="86" y="566" style="font-family:Geom Graphic;font-size:15px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>{item.difficulty} · {item.length}</tspan></text>
+        <text inkscape:label="fit:216" x="86" y="566" style="font-family:Geom Graphic;font-size:15px;letter-spacing:1px;text-anchor:start;fill:url(#cream);opacity:0.85"><tspan>{item.difficulty} · {item.length}</tspan></text>
         <!-- the map's type (typed in on the site's pool page), under the difficulty -->
         <text inkscape:label="{item.category | upper} show:item.category fit:212" x="86" y="589" style="font-family:Shader;letter-spacing:2px;fill:url(#cream);stroke:url(#cream);stroke-width:0.6;stroke-linejoin:miter;paint-order:stroke;font-size:15px;text-anchor:start"><tspan>SPEED TECH</tspan></text>
         <g inkscape:label="state:item.state">
@@ -131,7 +132,8 @@
           </g>
           <g inkscape:label="when:played" style="display:none">
             <rect x="72" y="270" width="240" height="360" fill="#0a0105" opacity=".45"/>
-            <text inkscape:label="fit:216" x="192" y="614" style="font-family:Shader;font-size:15px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>WON · {item.winnerName | upper}</tspan></text>
+            <text inkscape:label="fit:216 show:item.winner" x="192" y="614" style="font-family:Shader;font-size:15px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>WON · {item.winnerName | upper}</tspan></text>
+            <text inkscape:label="fit:216 hide:item.winner" x="192" y="614" style="font-family:Shader;font-size:15px;letter-spacing:1px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.7;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>TIE</tspan></text>
             <rect inkscape:label="color:item.winner" x="72" y="624" width="240" height="6" fill="#d9cdb3"/>
           </g>
           <g inkscape:label="when:available"/>

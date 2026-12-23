@@ -135,7 +135,8 @@
       <text inkscape:label="show:bar.lead&gt;0 hide:match.phase=finished|done fit:560" x="960" y="730" style="font-family:Shader;font-size:18px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{a.name | upper} LEADS BY {bar | lead}</tspan></text>
       <text inkscape:label="show:bar.lead&lt;0 hide:match.phase=finished|done fit:560" x="960" y="730" style="font-family:Shader;font-size:18px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{b.name | upper} LEADS BY {bar | lead}</tspan></text>
       <g inkscape:label="result show:match.phase=finished|done" style="display:none">
-        <text inkscape:label="fit:560" x="960" y="732" style="font-family:Shader;font-size:22px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{last.winnerName | upper} TAKES MAP {last.index}</tspan></text>
+        <text inkscape:label="fit:560 show:last.winner" x="960" y="732" style="font-family:Shader;font-size:22px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>{last.winnerName | upper} TAKES MAP {last.index}</tspan></text>
+        <text inkscape:label="fit:560 hide:last.winner" x="960" y="732" style="font-family:Shader;font-size:22px;letter-spacing:2px;text-anchor:middle;fill:url(#cream);stroke:url(#cream);stroke-width:0.79;stroke-linejoin:miter;paint-order:stroke" filter="url(#textShadow)"><tspan>MAP {last.index} IS A TIE</tspan></text>
       </g>
       <g inkscape:label="song-info show:map">
         <rect x="672" y="768" width="264" height="264" rx="12" fill="#12020a"/>
@@ -280,8 +281,10 @@
       </g>
       <g inkscape:label="result-team show:match.phase=finished|done" style="display:none">
         <rect x="868" y="956" width="184" height="84" rx="8" fill="url(#cream)"/>
-        <text inkscape:label="{last.winnerName | upper} fit:172" x="960" y="990" style="font-family:Shader;font-size:18px;letter-spacing:0.5px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke"><tspan>TEAM</tspan></text>
-        <text x="960" y="1022" style="font-family:Shader;font-size:15px;letter-spacing:1px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.54;stroke-linejoin:miter;paint-order:stroke"><tspan>TAKES MAP {last.index}</tspan></text>
+        <text inkscape:label="{last.winnerName | upper} fit:172 show:last.winner" x="960" y="990" style="font-family:Shader;font-size:18px;letter-spacing:0.5px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke"><tspan>TEAM</tspan></text>
+        <text inkscape:label="fit:172 hide:last.winner" x="960" y="990" style="font-family:Shader;font-size:18px;letter-spacing:0.5px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.65;stroke-linejoin:miter;paint-order:stroke"><tspan>TIE</tspan></text>
+        <text inkscape:label="show:last.winner" x="960" y="1022" style="font-family:Shader;font-size:15px;letter-spacing:1px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.54;stroke-linejoin:miter;paint-order:stroke"><tspan>TAKES MAP {last.index}</tspan></text>
+        <text inkscape:label="hide:last.winner" x="960" y="1022" style="font-family:Shader;font-size:15px;letter-spacing:1px;text-anchor:middle;fill:#2a0510;stroke:#2a0510;stroke-width:0.54;stroke-linejoin:miter;paint-order:stroke"><tspan>ON MAP {last.index}</tspan></text>
       </g>
     </g>
 
